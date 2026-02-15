@@ -23,7 +23,7 @@ CFAR is imported from `shark-CFAR-journey/Data/Data_Raw/CFARdata_240822.csv` via
 ## 2. Methodological issues
 
 **2.1 Tag method confounding**  
-Species studied with satellite vs. mark-recapture vs. passive tags may differ in ecology (habitat, size, vulnerability). The `primary_method` variable is therefore a potential confounder and is included in all mixed-effects models. Interpretation should treat method differences as both methodological and possibly ecological.
+Species studied with satellite vs. mark-recapture vs. passive tags may differ in ecology (habitat, size). The `primary_method` variable is therefore a potential confounder and is included in all mixed-effects models. Interpretation should treat method differences as both methodological and possibly ecological.
 
 **2.2 primary_method inference**  
 When multiple tag types are present, `primary_method` is inferred by hierarchy (tag_type > satellite > mark_recap > passive). Species with more than one method may be misclassified. The EDA reports consistency between `tag_type` and inferred method; flag any mismatches before modelling.
@@ -36,7 +36,7 @@ IUCN status (`code`) is from Chondrichthyan_IUCNstatus.csv (SharkRay-MPA). Dispe
 ## 3. Missingness and model scope
 
 **3.1 High missingness**  
-Among merged species (N≈457): `dispersal_mean` ~89% missing; `LongevityWild` ~89% missing; `Length` ~11% missing. DemersPelag, area, code, CFAR, and Vulnerability have low missingness in the merged dataset. Multivariable models drop incomplete rows; effective sample size is substantially smaller than 457.
+Among merged species (N≈457): `dispersal_mean` ~89% missing; `LongevityWild` ~89% missing; `Length` ~11% missing. DemersPelag, area, code, and CFAR have low missingness in the merged dataset. Multivariable models drop incomplete rows; effective sample size is substantially smaller than 457.
 
 **3.2 Model sample size**  
 Mixed-effects models (05) use species with non-missing `log_dispersal_mean`, `log_Length`, DemersPelag, and `primary_method`. With ~50 species with dispersal, model stability and singular random-effect fits should be checked; the scripts fall back to `lm()` when family random effects are singular.
@@ -46,7 +46,7 @@ Mixed-effects models (05) use species with non-missing `log_dispersal_mean`, `lo
 ## 4. Analytical choices
 
 **4.1 IUCN in models**  
-IUCN status (threatened vs. non-threatened) is not included in the main model set due to potential collinearity with Vulnerability. It can be added if desired; interpret alongside collinearity diagnostics.
+IUCN status (threatened vs. non-threatened) can be added to models if desired; interpret alongside collinearity diagnostics.
 
 **4.2 Figure colour palette**  
 IUCN threat categories in plots use the official Red List hex colours (see `iucn_colours` in 04_eda.R). The threatened vs. non-threatened plot uses LC (green) and CR (red) for consistency.

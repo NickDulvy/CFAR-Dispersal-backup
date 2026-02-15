@@ -92,9 +92,6 @@ if ("LongevityWild" %in% names(dat_raw)) {
 if ("area" %in% names(dat_raw)) {
   range_checks$area_ok <- sum(dat_raw$area <= 0 | dat_raw$area > 1e9, na.rm = TRUE)
 }
-if ("Vulnerability" %in% names(dat_raw)) {
-  range_checks$Vuln_ok <- sum(dat_raw$Vulnerability < 0 | dat_raw$Vulnerability > 100, na.rm = TRUE)
-}
 if ("CFAR" %in% names(dat_raw)) {
   range_checks$CFAR_ok <- sum(dat_raw$CFAR < 0 | dat_raw$CFAR > 10, na.rm = TRUE)
 }
@@ -176,7 +173,7 @@ if ("EcomorphotypeLevel1" %in% names(dat)) {
 }
 
 # 3.2 Data availability bias
-bias_cols <- c("Length", "LongevityWild", "Vulnerability", "DemersPelag", "code")
+bias_cols <- c("Length", "LongevityWild", "DemersPelag", "code")
 if ("CFAR" %in% names(dat)) bias_cols <- c(bias_cols, "CFAR")
 habitat_vars <- c("PrimaryHabitat", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1")
 bias_cols <- c(bias_cols, intersect(habitat_vars, names(dat)))
@@ -320,7 +317,7 @@ write_csv(top_disp, "ProcessedData/analytical/12_top10_dispersal.csv")
 write_csv(bot_disp, "ProcessedData/analytical/13_bottom10_dispersal.csv")
 
 # ---- 6) ECOLOGICAL CORRELATES (BIVARIATE) ----
-# FOCUS: Which variables correlate with dispersal? Size, vuln, area, CFAR
+# FOCUS: Which variables correlate with dispersal? Size, area, CFAR
 message("=== 6) ECOLOGICAL CORRELATES ===")
 
 # 6.1 Bivariate screening
@@ -328,11 +325,6 @@ p_len <- ggplot(dat_disp, aes(x = log_Length, y = log_dispersal_mean, color = De
   geom_point(alpha = 0.6) + geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
   theme_minimal() + labs(title = "log(dispersal) vs log(Length)", x = "log(Length)", y = "log(dispersal+1)")
 ggsave(fig_path(6, "dispersal_vs_length"), p_len, width = 8, height = 5, dpi = 150)
-
-p_vuln <- ggplot(dat_disp, aes(x = Vulnerability, y = log_dispersal_mean, color = DemersPelag)) +
-  geom_point(alpha = 0.6) + theme_minimal() +
-  labs(title = "log(dispersal) vs Vulnerability", x = "Vulnerability", y = "log(dispersal+1)")
-ggsave(fig_path(7, "dispersal_vs_vulnerability"), p_vuln, width = 8, height = 5, dpi = 150)
 
 if ("area" %in% names(dat_disp) && sum(!is.na(dat_disp$area)) > 10) {
   p_area <- ggplot(dat_disp, aes(x = log_area, y = log_dispersal_mean, color = DemersPelag)) +
@@ -350,7 +342,7 @@ if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) {
 }
 
 # 6.2 Cross-correlation of numeric predictors (screens multicollinearity for modelling)
-cor_vars <- c("log_Length", "log_dispersal_mean", "Vulnerability")
+cor_vars <- c("log_Length", "log_dispersal_mean")
 if ("log_area" %in% names(dat_disp) && sum(!is.na(dat_disp$log_area)) >= 10) cor_vars <- c(cor_vars, "log_area")
 if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) cor_vars <- c(cor_vars, "CFAR")
 if ("MaxLinearDimension_cm" %in% names(dat_disp) && sum(!is.na(dat_disp$MaxLinearDimension_cm)) >= 10) {
@@ -381,7 +373,6 @@ if (nrow(cor_df) >= 10) {
 method_eco <- dat_disp %>% filter(!is.na(primary_method)) %>%
   group_by(primary_method) %>%
   summarise(n = n(), mean_Length = mean(Length, na.rm = TRUE),
-            mean_Vuln = mean(Vulnerability, na.rm = TRUE),
             n_demersal = sum(DemersPelag == "demersal", na.rm = TRUE),
             mean_CFAR = if ("CFAR" %in% names(dat_disp)) mean(CFAR, na.rm = TRUE) else NA_real_,
             .groups = "drop")
@@ -426,8 +417,8 @@ dd_profile <- dat %>% filter(iucn_dd) %>%
   summarise(n = n(), with_dispersal = sum(has_dispersal), with_tags = sum(has_any_tag))
 dd_by_order <- dat %>% filter(iucn_dd) %>% count(order_name, sort = TRUE)
 dd_priority <- dat %>% filter(iucn_dd & !has_dispersal) %>%
-  filter(Length > 100 | Vulnerability > 50 | Resilience %in% c("Very low", "Low")) %>%
-  select(ScientificName, Length, Vulnerability, Resilience, DemersPelag, any_of("CFAR"),
+  filter(Length > 100 | Resilience %in% c("Very low", "Low")) %>%
+  select(ScientificName, Length, Resilience, DemersPelag, any_of("CFAR"),
          any_of(c("PrimaryHabitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm")))
 write_csv(dd_profile, "ProcessedData/analytical/17_dd_species_profile.csv")
 write_csv(dd_priority, "ProcessedData/analytical/18_dd_priority_species.csv")
@@ -436,10 +427,10 @@ write_csv(dd_priority, "ProcessedData/analytical/18_dd_priority_species.csv")
 message("=== 9) MULTIVARIATE CLUSTERING (optional) ===")
 if (nrow(dat_disp) >= 20) {
   clust_df <- dat_disp %>%
-    select(ScientificName, dispersal_mean, Length, Vulnerability, area, any_of("CFAR"), DemersPelag, code, primary_method,
+    select(ScientificName, dispersal_mean, Length, area, any_of("CFAR"), DemersPelag, code, primary_method,
            any_of(c("PrimaryHabitat", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1"))) %>%
-    drop_na(dispersal_mean, Length, Vulnerability)
-  clust_vars <- c("dispersal_mean", "Length", "Vulnerability")
+    drop_na(dispersal_mean, Length)
+  clust_vars <- c("dispersal_mean", "Length")
   if (sum(!is.na(clust_df$area)) >= 10) clust_vars <- c(clust_vars, "area")
   if (sum(!is.na(clust_df$CFAR)) >= 15) clust_vars <- c(clust_vars, "CFAR")
   clust_df <- clust_df %>% drop_na(any_of(clust_vars))
@@ -463,7 +454,7 @@ if (nrow(dat_disp) >= 20) {
 message("=== 10) DELIVERABLES ===")
 dict <- tibble(
   variable = c("ScientificName", "DemersPelag", "code", "Length", "LongevityWild",
-    "Vulnerability", "Resilience", "area", "CFAR", "dispersal_mean", "dispersal_sd",
+    "Resilience", "area", "CFAR", "dispersal_mean", "dispersal_sd",
     "tag_type", "fit", "Num_tags", "has_markrecapt", "has_passive", "has_satellite",
     "primary_method", "n_methods_used", "cv_dispersal", "log_dispersal_mean",
     "iucn_threatened", "iucn_dd", "has_CFAR",
@@ -475,7 +466,6 @@ dict <- tibble(
     "IUCN Red List code (LC/NT/VU/EN/CR/DD)",
     "Max length (cm)",
     "Longevity in wild (years)",
-    "FishBase vulnerability index 0-100",
     "Resilience (Very low to Very high)",
     "Range area from IUCN",
     "CFAR index from shark-CFAR-journey",
@@ -503,7 +493,7 @@ dict <- tibble(
     "Body size class (01 import)",
     "Ecomorphotype level 1 (01 import)"
   ),
-  type = c("character", "character", "factor", "numeric", "numeric", "numeric",
+  type = c("character", "character", "factor", "numeric", "numeric",
     "ordered", "numeric", "numeric", "numeric", "numeric", "character", "character", "numeric",
     "logical", "logical", "logical", "character", "integer", "numeric", "numeric",
     "logical", "logical", "logical",

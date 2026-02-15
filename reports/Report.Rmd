@@ -84,16 +84,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 log(dispersal) vs log(Length) by habitat. Larger species tend to disperse farther.
 
-## 7. Dispersal vs vulnerability
-
-```{r fig-07, out.width="90%"}
-p <- fig_paths[grepl("dispersal_vs_vulnerability", names(fig_paths))][1]
-if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
-```
-
-log(dispersal) vs FishBase Vulnerability index. Higher vulnerability may associate with lower dispersal.
-
-## 8. Dispersal vs area
+## 7. Dispersal vs area
 
 ```{r fig-08, out.width="90%"}
 p <- fig_paths[grepl("dispersal_vs_area", names(fig_paths))][1]
@@ -102,7 +93,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 log(dispersal) vs log(IUCN range area). Area available when data permit.
 
-## 9. Threatened vs non-threatened
+## 8. Threatened vs non-threatened
 
 ```{r fig-09, out.width="90%"}
 p <- fig_paths[grepl("dispersal_threatened_vs_nonthreatened", names(fig_paths))][1]
@@ -111,7 +102,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 Dispersal for IUCN threatened (VU/EN/CR) vs non-threatened species. LC (green) and CR (red) for consistency with Red List.
 
-## 10. Dispersal by CFAR quartile
+## 9. Dispersal by CFAR quartile
 
 ```{r fig-10, out.width="90%"}
 p <- fig_paths[grepl("dispersal_by_cfar_quartile", names(fig_paths))][1]
@@ -120,7 +111,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 Dispersal by CFAR (Conservation Finance for Aquatic Recovery) quartile. CFAR from shark-CFAR-journey.
 
-## 11. Dispersal vs CFAR (bivariate)
+## 10. Dispersal vs CFAR (bivariate)
 
 ```{r fig-11, out.width="90%"}
 p <- fig_paths[grepl("dispersal_vs_cfar_bivariate", names(fig_paths))][1]
@@ -129,7 +120,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 log(dispersal) vs CFAR by habitat. Continuous relationship for modelling.
 
-## 12. Predictor correlation matrix
+## 11. Predictor correlation matrix
 
 ```{r fig-12, out.width="90%"}
 p <- fig_paths[grepl("predictor_correlation", names(fig_paths))][1]
@@ -204,53 +195,53 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 Minimal model: log_Length + primary_method + (1|family_nam).
 
-## Model m3 (+ Vulnerability)
+## Model m3 (+ CFAR)
 
 ```{r fig-m3-resid, out.width="90%"}
-p <- fig_paths[grepl("model_m3_vulnerability_resid", names(fig_paths))][1]
+p <- fig_paths[grepl("model_m3_cfar_resid", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
 ```{r fig-m3-qq, out.width="90%"}
-p <- fig_paths[grepl("model_m3_vulnerability_qq", names(fig_paths))][1]
+p <- fig_paths[grepl("model_m3_cfar_qq", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
 ```{r fig-m3-pred, out.width="90%"}
-p <- fig_paths[grepl("model_m3_vulnerability_actual", names(fig_paths))][1]
+p <- fig_paths[grepl("model_m3_cfar_actual", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
 ```{r fig-m3-coef, out.width="90%"}
-p <- fig_paths[grepl("model_m3_vulnerability_coefficients", names(fig_paths))][1]
+p <- fig_paths[grepl("model_m3_cfar_coefficients", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
-Full model plus scale(Vulnerability). Collinearity with IUCN threat status noted.
+Full model plus scale(CFAR). Conservation index from shark-CFAR-journey.
 
-## Model m4 (+ CFAR)
+## Model m4 (+ habitat)
 
 ```{r fig-m4-resid, out.width="90%"}
-p <- fig_paths[grepl("model_m4_cfar_resid", names(fig_paths))][1]
+p <- fig_paths[grepl("model_m4_habitat_resid", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
 ```{r fig-m4-qq, out.width="90%"}
-p <- fig_paths[grepl("model_m4_cfar_qq", names(fig_paths))][1]
+p <- fig_paths[grepl("model_m4_habitat_qq", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
 ```{r fig-m4-pred, out.width="90%"}
-p <- fig_paths[grepl("model_m4_cfar_actual", names(fig_paths))][1]
+p <- fig_paths[grepl("model_m4_habitat_actual", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
 ```{r fig-m4-coef, out.width="90%"}
-p <- fig_paths[grepl("model_m4_cfar_coefficients", names(fig_paths))][1]
+p <- fig_paths[grepl("model_m4_habitat_coefficients", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
-Full model plus scale(CFAR). All analysis species have CFAR (complete-case merge).
+Full model plus BodySizeClass or log(MaxLinearDimension_cm) from habitat import when available.
 
 ## VIF / collinearity
 

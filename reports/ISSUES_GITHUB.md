@@ -29,7 +29,7 @@ Five issues; one per section. Paste each block into a new GitHub issue.
 
 **Body:**
 ```markdown
-**Tag method confounding:** Species with satellite vs mark-recapture vs passive tags may differ in ecology (habitat, size, vulnerability). `primary_method` is included as a confounder in all mixed-effects models.
+**Tag method confounding:** Species with satellite vs mark-recapture vs passive tags may differ in ecology (habitat, size). `primary_method` is included as a confounder in all mixed-effects models.
 
 **primary_method inference:** When multiple tag types are present, inferred by hierarchy: tag_type > satellite > mark_recap > passive. May misclassify mixed-method species. EDA reports consistency with `tag_type`; flag mismatches before modelling.
 
@@ -59,7 +59,7 @@ Five issues; one per section. Paste each block into a new GitHub issue.
 
 **Body:**
 ```markdown
-**IUCN in models:** Threatened vs non-threatened not included due to collinearity with Vulnerability. Can add with collinearity diagnostics.
+**IUCN in models:** Threatened vs non-threatened can be added if desired; interpret alongside collinearity diagnostics.
 
 **Figure palette:** IUCN threat categories use official Red List hex colours (`iucn_colours` in 04_eda.R). Threatened vs non-threatened plot uses LC (green) and CR (red).
 ```

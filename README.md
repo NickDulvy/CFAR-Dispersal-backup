@@ -12,12 +12,12 @@ Patterns and correlates of dispersal in chondrichthyans (sharks and rays), with 
 - **Correlates:**
   - **Ecology** — Habitat (DemersPelag), body size (Length)
   - **Methodology** — Tag type (mark-recapture, passive, satellite), included to control confounding
-  - **Conservation** — CFAR index, Vulnerability, IUCN status
+  - **Conservation** — CFAR index, IUCN status
 
 **Key questions:**
 1. How does dispersal vary by habitat and body size?
 2. Does tag methodology bias dispersal estimates (method confounding)?
-3. Do higher-risk species (CFAR, Vulnerability, IUCN) show systematically different dispersal?
+3. Do higher-risk species (CFAR, IUCN) show systematically different dispersal?
 4. Is dispersal predictable enough to inform conservation planning for Data Deficient species?
 
 ---
@@ -54,7 +54,7 @@ Exploratory analysis to:
 
 - **Audit data** — Missingness, coverage, range checks
 - **Describe distributions** — Dispersal by habitat, IUCN, tag method
-- **Screen correlates** — Bivariate plots (dispersal vs length, vulnerability, area, CFAR)
+- **Screen correlates** — Bivariate plots (dispersal vs length, area, CFAR)
 - **Assess method confounding** — Does ecology differ by tag type?
 - **Check multicollinearity** — Predictor correlation matrix (lower triangle)
 
@@ -71,8 +71,8 @@ Quantifies associations with **log(dispersal + 1)** while:
 
 - **m1 (full):** log_Length + DemersPelag + primary_method + (1|family)
 - **m2 (minimal):** log_Length + primary_method + (1|family)
-- **m3:** m1 + scale(Vulnerability)
-- **m4:** m1 + scale(CFAR)
+- **m3:** m1 + scale(CFAR)
+- **m4:** m1 + habitat (BodySizeClass or MaxLinearDimension)
 
 VIF checks and diagnostic plots (residuals, Q-Q, actual vs predicted, coefficients) are produced for each model.
 
