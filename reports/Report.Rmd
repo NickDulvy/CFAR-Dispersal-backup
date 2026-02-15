@@ -142,6 +142,20 @@ Cross-correlation of numeric predictors (lower triangle). Screens for multicolli
 
 # Mixed-Effects Model Diagnostics
 
+## Model comparison (AIC)
+
+```{r model-comparison}
+comp_path <- if (file.exists("ProcessedData/model_comparison_aic.csv")) "ProcessedData/model_comparison_aic.csv" else file.path("..", "ProcessedData", "model_comparison_aic.csv")
+if (file.exists(comp_path)) {
+  comp <- read.csv(comp_path)
+  knitr::kable(comp, caption = "Model comparison by AIC (best = lowest AIC; delta_AIC = 0 is best)")
+} else {
+  cat("*Run `05_mixed_effects_model.R` to generate model comparison.*")
+}
+```
+
+Best model identified by lowest AIC. delta_AIC = AIC - min(AIC); models with delta_AIC < 2 are often considered similarly supported.
+
 ## Model m1 (full): ecology + method + random effect
 
 ```{r fig-m1-resid, out.width="90%"}

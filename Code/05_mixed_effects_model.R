@@ -179,7 +179,6 @@ if (fit_m4) {
 
 # ---- Save model fits ----
 fit_summary <- function(m, name) {
-  s <- summary(m)
   tibble(
     model = name,
     n_obs = nobs(m),
@@ -194,7 +193,34 @@ fits <- bind_rows(
 )
 if (fit_m3) fits <- bind_rows(fits, fit_summary(m3, "m3_vulnerability"))
 if (fit_m4) fits <- bind_rows(fits, fit_summary(m4, "m4_cfar"))
+
+# AIC-based model comparison: delta_AIC = AIC - min(AIC); best = lowest AIC
+fits <- fits %>%
+  mutate(
+    delta_AIC = round(AIC - min(AIC), 2),
+    best = AIC == min(AIC)
+  ) %>%
+  arrange(AIC)
 write_csv(fits, "ProcessedData/model_fits_summary.csv")
+
+# Report-ready table: model comparison for printing
+model_descriptions <- c(
+  m1_full = "log_Length + DemersPelag + primary_method + (1|family)",
+  m2_minimal = "log_Length + primary_method + (1|family)",
+  m3_vulnerability = "m1 + scale(Vulnerability)",
+  m4_cfar = "m1 + scale(CFAR)"
+)
+model_comparison <- fits %>%
+  mutate(
+    formula = model_descriptions[model],
+    AIC = round(AIC, 1),
+    delta_AIC = round(delta_AIC, 1),
+    BIC = round(BIC, 1),
+    best_model = if_else(best, "yes", "")
+  ) %>%
+  select(model, formula, n_obs, AIC, delta_AIC, BIC, best_model)
+write_csv(model_comparison, "ProcessedData/model_comparison_aic.csv")
+message("Best model by AIC: ", fits$model[fits$best][1])
 
 # Coefficients for each model
 tidy_mod <- function(m) {
@@ -256,4 +282,4 @@ if (requireNamespace("performance", quietly = TRUE)) {
 
 saveRDS(list(m1 = m1, m2 = m2, m3 = if (fit_m3) m3 else NULL, m4 = if (fit_m4) m4 else NULL), "ProcessedData/model_fits.rds")
 message("Models saved. Figures: 10-26 (residuals, Q-Q, actual vs pred, coefficients, VIF).")
-message("Fits: ProcessedData/model_fits_summary.csv, model_coefficients_all.csv, model_summaries.txt")
+message("Fits: model_fits_summary.csv, model_comparison_aic.csv, model_coefficients_all.csv, model_summaries.txt")
