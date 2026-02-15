@@ -12,6 +12,9 @@
 
 library(tidyverse)
 
+# Satisfy lintr: dplyr NSE uses unquoted column names; sym from rlang (via dplyr)
+utils::globalVariables(c("has_dispersal", "dispersal_mean", "n"))
+
 # ---- Setup ----
 dir.create("Figures", showWarnings = FALSE)
 
@@ -226,13 +229,17 @@ p_disp_log <- ggplot(dat_disp, aes(log_dispersal_mean)) +
 ggsave(fig_path(2, "dispersal_log_histogram"), p_disp_log, width = 8, height = 5, dpi = 150)
 
 # 5.2 Dispersal by groups
+# nolint start: object_usage_linter.
 group_dispersal <- function(d, grp) {
-  d %>% filter(has_dispersal) %>%
-    group_by(!!sym(grp)) %>%
-    summarise(n = n(), median = median(dispersal_mean, na.rm = TRUE),
+  d |>
+    dplyr::filter(has_dispersal) |>
+    dplyr::group_by(!!rlang::sym(grp)) |>
+    dplyr::summarise(n = dplyr::n(),
+              median = median(dispersal_mean, na.rm = TRUE),
               q25 = quantile(dispersal_mean, 0.25, na.rm = TRUE),
               q75 = quantile(dispersal_mean, 0.75, na.rm = TRUE), .groups = "drop")
 }
+# nolint end
 disp_by_demers <- group_dispersal(dat, "DemersPelag")
 disp_by_order <- group_dispersal(dat, "order_name") %>% filter(n >= 3)
 disp_by_code <- group_dispersal(dat, "code")
@@ -262,10 +269,13 @@ p_demers <- ggplot(dat_disp, aes(x = reorder(DemersPelag, dispersal_mean, median
   labs(title = "Dispersal by habitat (DemersPelag)", x = "", y = "Mean dispersal (km)")
 ggsave(fig_path(3, "dispersal_by_demerspelag"), p_demers, width = 8, height = 5, dpi = 150)
 
+# Subset IUCN colours to levels present in data (avoids "No shared levels" scale warning)
+code_levs <- levels(dat_disp$code)
+iucn_sub <- iucn_colours[names(iucn_colours) %in% code_levs]
 p_iucn <- ggplot(dat_disp, aes(x = code, y = dispersal_mean, fill = code)) +
   geom_boxplot(alpha = 0.7, colour = "grey30", linewidth = 0.4) +
   scale_y_log10() + theme_minimal() +
-  scale_fill_manual(values = iucn_colours, na.value = "grey85", drop = FALSE) +
+  scale_fill_manual(values = iucn_sub, na.value = "grey85", drop = FALSE) +
   theme(legend.position = "none") +
   labs(title = "Dispersal by IUCN status", x = "", y = "Mean dispersal (km)")
 ggsave(fig_path(4, "dispersal_by_iucn"), p_iucn, width = 8, height = 5, dpi = 150)
@@ -374,12 +384,12 @@ threat_compare <- dat_disp %>%
   summarise(n = n(), median_disp = median(dispersal_mean), .groups = "drop")
 write_csv(threat_compare, "ProcessedData/16_threatened_vs_nonthreatened.csv")
 
+threat_fill <- c("FALSE" = unname(iucn_colours["LC"]), "TRUE" = unname(iucn_colours["CR"]))
 p_threat <- ggplot(dat_disp %>% filter(!is.na(iucn_threatened)),
   aes(x = factor(iucn_threatened, labels = c("Non-threatened", "Threatened")),
-      y = dispersal_mean, fill = iucn_threatened)) +
+      y = dispersal_mean, fill = factor(iucn_threatened, levels = c(FALSE, TRUE), labels = c("FALSE", "TRUE")))) +
   geom_boxplot(alpha = 0.7) + scale_y_log10() + theme_minimal() +
-  scale_fill_manual(values = c("FALSE" = iucn_colours["LC"], "TRUE" = iucn_colours["CR"]),
-    na.value = "grey85") +
+  scale_fill_manual(values = threat_fill, na.value = "grey85") +
   theme(legend.position = "none") +
   labs(title = "Dispersal: threatened vs non-threatened", x = "", y = "Mean dispersal (km)")
 ggsave(fig_path(9, "dispersal_threatened_vs_nonthreatened"), p_threat, width = 7, height = 5, dpi = 150)

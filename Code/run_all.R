@@ -44,5 +44,17 @@ run("03_merge_data.R")
 run("04_eda.R")
 run("05_mixed_effects_model.R")
 
+# Clean up figures (keep latest per base, remove older timestamped duplicates)
+run("cleanup_figures.R")
+
+# Render report (ensure Report.html is updated)
+if (requireNamespace("rmarkdown", quietly = TRUE)) {
+  message("\n>>> Rendering report ...")
+  rmarkdown::render("reports/Report.Rmd", quiet = TRUE)
+  message("    Report saved to reports/Report.html")
+} else {
+  message("\n(Install rmarkdown to auto-render report: install.packages('rmarkdown')")
+}
+
 message("\n=== Pipeline complete ===")
-message("Outputs: ProcessedData/ + Figures/")
+message("Outputs: ProcessedData/ + Figures/ + reports/Report.html")
