@@ -13,7 +13,7 @@ output:
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
-# Find newest figure per base name (run from project root; Figures/ is sibling to reports/)
+# Paths: run from project root (rmarkdown::render from project root)
 fig_dir <- if (dir.exists("Figures")) "Figures" else file.path("..", "Figures")
 fig_files <- list.files(fig_dir, pattern = "\\.png$", full.names = TRUE)
 fig_bases <- sub("_\\d{8}_\\d{6}\\.png$", "", basename(fig_files))
@@ -148,7 +148,7 @@ Cross-correlation of numeric predictors (lower triangle). Screens for multicolli
 comp_path <- if (file.exists("ProcessedData/model_comparison_aic.csv")) "ProcessedData/model_comparison_aic.csv" else file.path("..", "ProcessedData", "model_comparison_aic.csv")
 if (file.exists(comp_path)) {
   comp <- read.csv(comp_path)
-  knitr::kable(comp, caption = "Model comparison by AIC (best = lowest AIC; delta_AIC = 0 is best)")
+  knitr::kable(comp, format = "html", caption = "Model comparison by AIC (best = lowest AIC; delta_AIC = 0 is best)")
 } else {
   cat("*Run `05_mixed_effects_model.R` to generate model comparison.*")
 }
@@ -266,10 +266,10 @@ if (length(p) > 0 && file.exists(p)) {
 ```
 
 ```{r fig-vif-table}
-vif_csv <- if (file.exists("ProcessedData/model_vif.csv")) "ProcessedData/model_vif.csv" else file.path("..", "ProcessedData", "model_vif.csv")
-if (file.exists(vif_csv)) {
-  vif_tab <- read.csv(vif_csv)
-  knitr::kable(vif_tab, digits = 2, caption = "VIF by predictor and model")
+vif_path <- if (file.exists("ProcessedData/model_vif.csv")) "ProcessedData/model_vif.csv" else file.path("..", "ProcessedData", "model_vif.csv")
+if (file.exists(vif_path)) {
+  vif_tab <- read.csv(vif_path)
+  knitr::kable(vif_tab, format = "html", digits = 2, caption = "VIF by predictor and model")
 } else {
   cat("*VIF table not found. Run `05_mixed_effects_model.R` with `performance` installed.*")
 }
