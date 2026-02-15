@@ -1,0 +1,38 @@
+# R
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+renv/library/
+*.Rproj
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.Renviron
+*-sa.json
+*service-account*.json
+
+# Generated data and figures (reproducible via pipeline)
+RawData/*.csv
+RawData/**/*.csv
+ProcessedData/*.csv
+ProcessedData/*.rds
+ProcessedData/*.txt
+Figures/*.png
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+*.swp
+*.swo
+
+# Outputs
+*.log
+*.tmp

@@ -1,0 +1,224 @@
+# 05_mixed_effects_model.R
+# Mixed effects models: CORRELATES OF DISPERSAL
+#
+# Analytical focus: Quantify how log(dispersal) associates with ecology (habitat, size),
+#   methodology (tag type), and conservation (CFAR, Vulnerability). Control for
+#   methodological confounding; account for taxonomic non-independence.
+#
+# Run from project root. Prerequisites: 04_eda.R (produces analytic_dataset.csv)
+#
+# =============================================================================
+# L MER MODEL GUIDANCE
+# =============================================================================
+#
+# OUTCOME: log(dispersal_mean + 1) -- right-skewed distances; log improves normality
+#
+# FIXED EFFECTS (include based on EDA & hypotheses):
+#
+#   1. log(Length)      -- STRONG: larger species disperse farther (EDC exploratory model)
+#   2. DemersPelag     -- habitat type; pelagic-oceanic typically higher dispersal
+#   3. primary_method  -- CRITICAL: tag method affects estimates (passive/satellite < mark_recap)
+#                         Include to control methodological confounding
+#   4. CFAR            -- conservation/risk index from shark-CFAR-journey
+#   5. Vulnerability   -- optional; higher vuln may associate with lower dispersal
+#   6. code (IUCN)     -- optional; threatened vs not (may collinear with Vulnerability)
+#   7. area            -- optional; range size; log-transform if used
+#
+# RANDOM EFFECTS:
+#
+#   - (1 | family_nam)  -- species within family; accounts for taxonomic non-independence
+#   - (1 | order_name) -- often singular with ~9 orders; try family first
+#   - Crossed (1|family) + (1|method) rarely needed
+#
+# RECOMMENDED BASE MODEL:
+#
+#   log_dispersal ~ log(Length) + DemersPelag + primary_method + (1 | family_nam)
+#
+# ALTERNATIVES:
+#
+#   - Minimal:  log_dispersal ~ log(Length) + primary_method + (1 | family_nam)
+#   - + CFAR:   add scale(CFAR) — all analysis species have CFAR (complete-case merge)
+#   - Full:     add Vulnerability, or code (threatened indicator)
+#   - If singular: drop random effect → lm() for inference on fixed effects
+#
+# DIAGNOSTICS:
+#
+#   - Check singular fit: random effect variance = 0 means drop that term
+#   - Residuals vs fitted; qqnorm; scale-location
+#   - Influence: dfbeta, cooks.distance (use influence.ME or performance::check_model)
+#
+# =============================================================================
+
+library(tidyverse)
+library(lme4)
+library(ggplot2)
+
+# Setup
+dir.create("Figures", showWarnings = FALSE)
+fig_ts <- format(Sys.time(), "%Y%m%d_%H%M%S")
+fig_path <- function(num, name) file.path("Figures", sprintf("%02d_%s_%s.png", num, name, fig_ts))
+
+# Use analytic dataset (has primary_method, deduped)
+dat <- read_csv("ProcessedData/analytic_dataset.csv", show_col_types = FALSE) %>%
+  filter(has_dispersal, !is.na(log_dispersal_mean), !is.na(log_Length),
+         !is.na(DemersPelag), !is.na(primary_method))
+
+# ---- Model 1: Full (ecology + method + random) ----
+m1 <- lmer(log_dispersal_mean ~ log_Length + DemersPelag + primary_method +
+             (1 | family_nam),
+           data = dat, REML = TRUE)
+if (inherits(m1, "lmerMod") && isSingular(m1)) {
+  message("Model 1 singular; fitting fixed-effects only")
+  m1 <- lm(log_dispersal_mean ~ log_Length + DemersPelag + primary_method, data = dat)
+}
+
+# ---- Model 2: Minimal (size + method + random) ----
+m2 <- lmer(log_dispersal_mean ~ log_Length + primary_method + (1 | family_nam),
+           data = dat, REML = TRUE)
+if (inherits(m2, "lmerMod") && isSingular(m2)) {
+  m2 <- lm(log_dispersal_mean ~ log_Length + primary_method, data = dat)
+}
+
+# ---- Model 3: Full + Vulnerability (if sufficient data) ----
+dat_vuln <- dat %>% filter(!is.na(Vulnerability))
+if (nrow(dat_vuln) >= 30) {
+  m3 <- lmer(log_dispersal_mean ~ log_Length + DemersPelag + primary_method +
+               scale(Vulnerability) + (1 | family_nam),
+             data = dat_vuln, REML = TRUE)
+  if (inherits(m3, "lmerMod") && isSingular(m3)) {
+    m3 <- lm(log_dispersal_mean ~ log_Length + DemersPelag + primary_method +
+               scale(Vulnerability), data = dat_vuln)
+  }
+  fit_m3 <- TRUE
+} else {
+  fit_m3 <- FALSE
+}
+
+# ---- Model 4: Full + CFAR (when sufficient CFAR data) ----
+dat_cfar <- dat %>% filter(!is.na(CFAR))
+if (nrow(dat_cfar) >= 30) {
+  m4 <- lmer(log_dispersal_mean ~ log_Length + DemersPelag + primary_method +
+               scale(CFAR) + (1 | family_nam),
+             data = dat_cfar, REML = TRUE)
+  if (inherits(m4, "lmerMod") && isSingular(m4)) {
+    m4 <- lm(log_dispersal_mean ~ log_Length + DemersPelag + primary_method +
+               scale(CFAR), data = dat_cfar)
+  }
+  fit_m4 <- TRUE
+} else {
+  fit_m4 <- FALSE
+}
+
+# ---- Helper: plot and save diagnostics for a model ----
+plot_model <- function(m, model_name, fig_num) {
+  fitted_val <- if (inherits(m, "lmerMod")) fitted(m) else predict(m)
+  resid_val <- if (inherits(m, "lmerMod")) residuals(m) else resid(m)
+  dat_plot <- tibble(fitted = fitted_val, residual = resid_val)
+  
+  p1 <- ggplot(dat_plot, aes(fitted, residual)) +
+    geom_point(alpha = 0.7) + geom_hline(yintercept = 0, linetype = 2) +
+    geom_smooth(se = TRUE, linewidth = 0.5) +
+    theme_minimal() + labs(title = paste(model_name, "- Residuals vs Fitted"),
+                           x = "Fitted values", y = "Residuals")
+  ggsave(fig_path(fig_num, paste0("model_", model_name, "_resid_vs_fitted")),
+         p1, width = 8, height = 5, dpi = 150)
+
+  p2 <- ggplot(dat_plot, aes(sample = residual)) +
+    stat_qq() + stat_qq_line() + theme_minimal() +
+    labs(title = paste(model_name, "- Q-Q Plot"), x = "Theoretical", y = "Sample")
+  ggsave(fig_path(fig_num + 1, paste0("model_", model_name, "_qq")),
+         p2, width = 8, height = 5, dpi = 150)
+
+  # Actual vs predicted
+  y <- if (inherits(m, "lmerMod")) lme4::getME(m, "y") else model.response(model.frame(m))
+  p3 <- ggplot(tibble(actual = y, predicted = fitted_val), aes(actual, predicted)) +
+    geom_point(alpha = 0.7) + geom_abline(slope = 1, intercept = 0, linetype = 2) +
+    theme_minimal() + labs(title = paste(model_name, "- Actual vs Predicted"),
+                           x = "Actual log(dispersal+1)", y = "Predicted")
+  ggsave(fig_path(fig_num + 2, paste0("model_", model_name, "_actual_vs_pred")),
+         p3, width = 8, height = 5, dpi = 150)
+}
+
+# ---- Coefficient (forest) plot ----
+coef_plot <- function(m, model_name, fig_num) {
+  if (inherits(m, "lmerMod") && requireNamespace("broom.mixed", quietly = TRUE)) {
+    td <- broom.mixed::tidy(m, effects = "fixed") %>% filter(term != "(Intercept)")
+  } else if (inherits(m, "lm")) {
+    td <- broom::tidy(m) %>% filter(term != "(Intercept)")
+  } else {
+    co <- summary(m)$coefficients
+    td <- tibble(term = rownames(co), estimate = co[, "Estimate"], std.error = co[, "Std. Error"]) %>%
+      filter(term != "(Intercept)")
+  }
+  p <- ggplot(td, aes(x = estimate, y = reorder(term, estimate))) +
+    geom_vline(xintercept = 0, linetype = 2) +
+    geom_pointrange(aes(xmin = estimate - 1.96 * std.error,
+                        xmax = estimate + 1.96 * std.error)) +
+    theme_minimal() + labs(title = paste(model_name, "- Coefficient plot"),
+                           x = "Estimate (95% CI)", y = "")
+  ggsave(fig_path(fig_num, paste0("model_", model_name, "_coefficients")),
+         p, width = 8, height = 5, dpi = 150)
+}
+
+# ---- Generate plots ----
+plot_model(m1, "m1_full", 10)
+coef_plot(m1, "m1_full", 13)
+
+plot_model(m2, "m2_minimal", 14)
+coef_plot(m2, "m2_minimal", 17)
+
+if (fit_m3) {
+  plot_model(m3, "m3_vulnerability", 18)
+  coef_plot(m3, "m3_vulnerability", 21)
+}
+if (fit_m4) {
+  plot_model(m4, "m4_cfar", 22)
+  coef_plot(m4, "m4_cfar", 25)
+}
+
+# ---- Save model fits ----
+fit_summary <- function(m, name) {
+  s <- summary(m)
+  tibble(
+    model = name,
+    n_obs = nobs(m),
+    AIC = AIC(m),
+    BIC = BIC(m),
+    logLik = as.numeric(logLik(m))
+  )
+}
+fits <- bind_rows(
+  fit_summary(m1, "m1_full"),
+  fit_summary(m2, "m2_minimal")
+)
+if (fit_m3) fits <- bind_rows(fits, fit_summary(m3, "m3_vulnerability"))
+if (fit_m4) fits <- bind_rows(fits, fit_summary(m4, "m4_cfar"))
+write_csv(fits, "ProcessedData/model_fits_summary.csv")
+
+# Coefficients for each model
+tidy_mod <- function(m) {
+  if (inherits(m, "lmerMod") && requireNamespace("broom.mixed", quietly = TRUE)) {
+    broom.mixed::tidy(m)
+  } else {
+    broom::tidy(m)
+  }
+}
+coef1 <- tidy_mod(m1) %>% mutate(model = "m1_full")
+coef2 <- tidy_mod(m2) %>% mutate(model = "m2_minimal")
+all_coef <- bind_rows(coef1, coef2)
+if (fit_m3) all_coef <- bind_rows(all_coef, tidy_mod(m3) %>% mutate(model = "m3_vulnerability"))
+if (fit_m4) all_coef <- bind_rows(all_coef, tidy_mod(m4) %>% mutate(model = "m4_cfar"))
+write_csv(all_coef, "ProcessedData/model_coefficients_all.csv")
+
+# Full summaries to text
+summ_lines <- c(
+  "=== Model 1 (full) ===", capture.output(summary(m1)),
+  "", "=== Model 2 (minimal) ===", capture.output(summary(m2))
+)
+if (fit_m3) summ_lines <- c(summ_lines, "", "=== Model 3 (+ Vulnerability) ===", capture.output(summary(m3)))
+if (fit_m4) summ_lines <- c(summ_lines, "", "=== Model 4 (+ CFAR) ===", capture.output(summary(m4)))
+writeLines(summ_lines, "ProcessedData/model_summaries.txt")
+
+saveRDS(list(m1 = m1, m2 = m2, m3 = if (fit_m3) m3 else NULL, m4 = if (fit_m4) m4 else NULL), "ProcessedData/model_fits.rds")
+message("Models saved. Figures: 10-25 (residuals, Q-Q, actual vs pred, coefficients).")
+message("Fits: ProcessedData/model_fits_summary.csv, model_coefficients_all.csv, model_summaries.txt")

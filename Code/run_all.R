@@ -1,0 +1,48 @@
+# run_all.R
+# Execute full pipeline: PATTERNS AND CORRELATES OF DISPERSAL
+#
+# Run from project root: source("Code/run_all.R")
+# Or: Rscript Code/run_all.R
+#
+# Requirements: Network (02 downloads from GitHub); shark-CFAR-journey repo for 02b
+#
+# Order:
+#   1-2b  Import data (habitat optional; SharkRay-MPA + CFAR required)
+#   3     Merge
+#   4     EDA (dispersal distributions, correlates, method checks)
+#   5     Mixed effects models
+
+# Ensure we're in project root
+proj_root <- if (basename(getwd()) == "Code") ".." else "."
+setwd(proj_root)
+
+run <- function(script) {
+  message("\n>>> Running ", script, " ...")
+  tryCatch({
+    source(file.path("Code", script), local = new.env())
+    message("    OK")
+  }, error = function(e) {
+    message("    FAILED: ", e$message)
+    stop(e)
+  })
+}
+
+message("=== CFAR-Dispersal pipeline: patterns and correlates of dispersal ===")
+
+# Imports (02, 02b required; 01 optional)
+run("02_import_sharkray_mpa.R")
+run("02b_import_cfar.R")
+# 01 habitat: prompts archived vs re-import (interactive); HABITAT_USE_ARCHIVED=1 for archive
+tryCatch(run("01_import_habitat.R"), error = function(e) {
+  message("    01_import_habitat.R skipped (optional): ", e$message)
+})
+
+# Merge
+run("03_merge_data.R")
+
+# EDA and modelling
+run("04_eda.R")
+run("05_mixed_effects_model.R")
+
+message("\n=== Pipeline complete ===")
+message("Outputs: ProcessedData/ + Figures/")

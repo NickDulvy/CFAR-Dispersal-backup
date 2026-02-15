@@ -1,0 +1,10 @@
+# Copy to .Renviron and fill in your values
+# cp .Renviron.example .Renviron
+# Do NOT commit .Renviron or keys to git.
+
+# Path to Google service account JSON (for habitat sheet import)
+# Get this from Google Cloud Console: Create service account → Keys → JSON
+GCP_SA_KEY=/path/to/your-service-account.json
+
+# Optional: if habitat is not the first sheet, use its tab name
+# SHEET_NAME=Habitat

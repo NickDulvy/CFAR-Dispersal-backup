@@ -1,0 +1,5 @@
+# R packages (install via install.packages())
+tidyverse
+lme4
+httr
+googlesheets4
