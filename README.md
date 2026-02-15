@@ -10,7 +10,7 @@ Patterns and correlates of dispersal in chondrichthyans (sharks and rays), with 
 
 - **Outcome:** Mean dispersal distance (km), log-transformed for modelling
 - **Correlates:**
-  - **Ecology** — Habitat (DemersPelag), body size (Length)
+  - **Ecology** — Habitat (DemersPelag, PrimaryHabitat, Habitat), body size (Length, MaxLinearDimension_cm, BodySizeClass), depth range (DepthMin/Max), endemism, ecomorphotype
   - **Methodology** — Tag type (mark-recapture, passive, satellite), included to control confounding
   - **Conservation** — CFAR index, IUCN status
 
@@ -36,7 +36,7 @@ Import (01, 02, 02b)  →  Merge (03)  →  EDA (04)  →  Models (05)  →  Rep
 |--------|------|---------|
 | `02_import_sharkray_mpa.R` | SharkRay-MPA (dispersal, IUCN status, range area) | Dispersal estimates and IUCN metadata |
 | `02b_import_cfar.R` | shark-CFAR-journey (`CFARdata_240822.csv`) | CFAR conservation index |
-| `01_import_habitat.R` | Google Sheet (habitat / DemersPelag) | Optional; habitat categories |
+| `01_import_habitat.R` | Google Sheet or archived CSV | Optional; PrimaryHabitat, Habitat, DepthMin/Max, Endemic, MaxLinearDimension, BodySizeClass, Ecomorphotype |
 
 Dispersal comes from fitted kernels (DispersalKernel_Properties) and web estimates (IUCNFishbaseWebDispersal). CFAR and habitat extend the merge; habitat is optional.
 
@@ -53,10 +53,12 @@ This defines the analysis universe: species with CFAR values and dispersal/IUCN 
 Exploratory analysis to:
 
 - **Audit data** — Missingness, coverage, range checks
-- **Describe distributions** — Dispersal by habitat, IUCN, tag method
-- **Screen correlates** — Bivariate plots (dispersal vs length, area, CFAR)
+- **Describe distributions** — Dispersal by habitat (DemersPelag, PrimaryHabitat, Habitat, BodySizeClass, EcomorphotypeLevel1), IUCN, tag method
+- **Composition tables** — Habitat, depth (DepthMin/Max), endemism (from 01 import)
+- **Screen correlates** — Bivariate plots (dispersal vs length, area, CFAR, MaxLinearDimension, depth)
 - **Assess method confounding** — Does ecology differ by tag type?
-- **Check multicollinearity** — Predictor correlation matrix (lower triangle)
+- **Check multicollinearity** — Predictor correlation matrix
+- **Cluster analysis** — K-means and hierarchical clustering on dispersal, length, area, CFAR, MaxLinearDimension, depth; elbow plot, dendrogram, ecological profiles per cluster
 
 Outputs: tables in `ProcessedData/analytical/`, figures in `Figures/`, and `analytic_dataset.csv` for modelling.
 

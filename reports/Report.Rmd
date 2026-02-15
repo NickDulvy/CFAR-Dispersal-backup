@@ -129,6 +129,57 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 Cross-correlation of numeric predictors (lower triangle). Screens for multicollinearity before modelling. Strong correlations suggest caution when including both in models.
 
+## 12. Dispersal vs MaxLinearDimension (ecological)
+
+```{r fig-13, out.width="90%"}
+p <- fig_paths[grepl("dispersal_vs_max_linear_dimension", names(fig_paths))][1]
+if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+```
+
+log(dispersal) vs log(MaxLinearDimension_cm + 1) by habitat. Ecological size metric from habitat import when available.
+
+## 13. Dispersal vs depth (ecological)
+
+```{r fig-14, out.width="90%"}
+p <- fig_paths[grepl("dispersal_vs_depth_max", names(fig_paths))][1]
+if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+```
+
+log(dispersal) vs log(DepthMax_m + 1). Depth range from habitat import when numeric.
+
+---
+
+# Cluster Analysis
+
+K-means and hierarchical clustering on dispersal, length, area, CFAR, and ecological variables (MaxLinearDimension, depth when available). Elbow plot guides choice of k; dendrogram shows hierarchical structure; ecological profiles summarise habitat composition per cluster.
+
+## 14. Elbow plot (choose k)
+
+```{r fig-15, out.width="90%"}
+p <- fig_paths[grepl("cluster_elbow", names(fig_paths))][1]
+if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+```
+
+Within-cluster sum of squares vs number of clusters. Elbow indicates diminishing returns from adding more clusters.
+
+## 15. Hierarchical clustering dendrogram
+
+```{r fig-16, out.width="90%"}
+p <- fig_paths[grepl("cluster_dendrogram", names(fig_paths))][1]
+if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+```
+
+Ward.D2 linkage on scaled numeric variables.
+
+## 16. Dispersal by cluster
+
+```{r fig-17, out.width="90%"}
+p <- fig_paths[grepl("dispersal_by_cluster", names(fig_paths))][1]
+if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+```
+
+Dispersal distribution by k-means cluster membership. Cluster ecological profiles in `21b_cluster_ecological_profile.csv`.
+
 ---
 
 # Mixed-Effects Model Diagnostics

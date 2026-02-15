@@ -171,11 +171,41 @@ if ("BodySizeClass" %in% names(dat)) {
 if ("EcomorphotypeLevel1" %in% names(dat)) {
   write_csv(dat %>% count(EcomorphotypeLevel1, sort = TRUE), "ProcessedData/analytical/05c_composition_ecomorphotype.csv")
 }
+if ("Habitat" %in% names(dat)) {
+  write_csv(dat %>% count(Habitat, sort = TRUE), "ProcessedData/analytical/05d_composition_habitat.csv")
+}
+if ("Endemic_lessthan149246" %in% names(dat)) {
+  write_csv(dat %>% count(Endemic_lessthan149246, sort = TRUE), "ProcessedData/analytical/05e_composition_endemic.csv")
+}
+# Depth summary (numeric or categorical)
+if ("DepthMin_m_num" %in% names(dat)) {
+  if (is.numeric(dat$DepthMin_m_num)) {
+    d_min <- dat %>% filter(!is.na(DepthMin_m_num)) %>%
+      mutate(depth_min_bin = cut(DepthMin_m_num, breaks = c(-Inf, 50, 200, 500, 1000, Inf),
+        labels = c("<50m", "50-200m", "200-500m", "500-1000m", ">1000m"))) %>%
+      count(depth_min_bin, sort = TRUE)
+    write_csv(d_min, "ProcessedData/analytical/05f_composition_depth_min.csv")
+  } else {
+    write_csv(dat %>% count(DepthMin_m_num, sort = TRUE), "ProcessedData/analytical/05f_composition_depth_min.csv")
+  }
+}
+if ("DepthMax_m_num" %in% names(dat)) {
+  if (is.numeric(dat$DepthMax_m_num)) {
+    d_max <- dat %>% filter(!is.na(DepthMax_m_num)) %>%
+      mutate(depth_max_bin = cut(DepthMax_m_num, breaks = c(-Inf, 200, 500, 1000, 2000, Inf),
+        labels = c("<200m", "200-500m", "500-1000m", "1000-2000m", ">2000m"))) %>%
+      count(depth_max_bin, sort = TRUE)
+    write_csv(d_max, "ProcessedData/analytical/05g_composition_depth_max.csv")
+  } else {
+    write_csv(dat %>% count(DepthMax_m_num, sort = TRUE), "ProcessedData/analytical/05g_composition_depth_max.csv")
+  }
+}
 
 # 3.2 Data availability bias
 bias_cols <- c("Length", "LongevityWild", "DemersPelag", "code")
 if ("CFAR" %in% names(dat)) bias_cols <- c(bias_cols, "CFAR")
-habitat_vars <- c("PrimaryHabitat", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1")
+habitat_vars <- c("PrimaryHabitat", "Habitat", "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246",
+  "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1")
 bias_cols <- c(bias_cols, intersect(habitat_vars, names(dat)))
 bias_with <- dat %>% filter(has_dispersal) %>% select(any_of(bias_cols))
 bias_without <- dat %>% filter(!has_dispersal) %>% select(any_of(bias_cols))
@@ -256,7 +286,8 @@ disp_by_code <- group_dispersal(dat, "code")
 disp_by_method <- group_dispersal(dat, "primary_method")
 write_csv(disp_by_demers, "ProcessedData/analytical/09_dispersal_by_demerspelag.csv")
 # Dispersal by habitat vars (from 01 import) when present
-hv_files <- c(PrimaryHabitat = "primary_habitat", BodySizeClass = "body_size_class", EcomorphotypeLevel1 = "ecomorphotype")
+hv_files <- c(PrimaryHabitat = "primary_habitat", BodySizeClass = "body_size_class", EcomorphotypeLevel1 = "ecomorphotype",
+  Habitat = "habitat", Endemic_lessthan149246 = "endemic", DepthMin_m_num = "depth_min", DepthMax_m_num = "depth_max")
 for (hv in names(hv_files)) {
   if (hv %in% names(dat)) {
     dd <- group_dispersal(dat, hv) %>% filter(n >= 3)
@@ -308,7 +339,8 @@ p_method <- ggplot(dat_disp %>% filter(!is.na(primary_method)),
 ggsave(fig_path(5, "dispersal_by_method"), p_method, width = 8, height = 5, dpi = 150)
 
 # Top/bottom species
-habitat_cols <- c("PrimaryHabitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm")
+habitat_cols <- c("PrimaryHabitat", "Habitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm",
+  "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246")
 top_disp <- dat_disp %>% arrange(desc(dispersal_mean)) %>% head(10) %>%
   select(ScientificName, dispersal_mean, dispersal_sd, DemersPelag, code, any_of("CFAR"), any_of(habitat_cols))
 bot_disp <- dat_disp %>% arrange(dispersal_mean) %>% head(10) %>%
@@ -341,6 +373,26 @@ if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) {
   ggsave(fig_path(11, "dispersal_vs_cfar_bivariate"), p_cfar_biv, width = 8, height = 5, dpi = 150)
 }
 
+# Dispersal vs MaxLinearDimension_cm (ecological bivariate)
+if ("MaxLinearDimension_cm" %in% names(dat_disp) && sum(!is.na(dat_disp$MaxLinearDimension_cm)) >= 10 &&
+    is.numeric(dat_disp$MaxLinearDimension_cm)) {
+  p_mld <- ggplot(dat_disp, aes(x = log(MaxLinearDimension_cm + 1), y = log_dispersal_mean, color = DemersPelag)) +
+    geom_point(alpha = 0.6) + geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
+    theme_minimal() + labs(title = "log(dispersal) vs log(MaxLinearDimension_cm+1)",
+      x = "log(MaxLinearDimension_cm + 1)", y = "log(dispersal+1)")
+  ggsave(fig_path(13, "dispersal_vs_max_linear_dimension"), p_mld, width = 8, height = 5, dpi = 150)
+}
+
+# Dispersal vs depth (when numeric)
+if ("DepthMax_m_num" %in% names(dat_disp) && is.numeric(dat_disp$DepthMax_m_num) &&
+    sum(!is.na(dat_disp$DepthMax_m_num)) >= 10) {
+  p_depth <- ggplot(dat_disp, aes(x = log(DepthMax_m_num + 1), y = log_dispersal_mean, color = DemersPelag)) +
+    geom_point(alpha = 0.6) + geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
+    theme_minimal() + labs(title = "log(dispersal) vs log(DepthMax_m+1)",
+      x = "log(DepthMax_m + 1)", y = "log(dispersal+1)")
+  ggsave(fig_path(14, "dispersal_vs_depth_max"), p_depth, width = 8, height = 5, dpi = 150)
+}
+
 # 6.2 Cross-correlation of numeric predictors (screens multicollinearity for modelling)
 cor_vars <- c("log_Length", "log_dispersal_mean")
 if ("log_area" %in% names(dat_disp) && sum(!is.na(dat_disp$log_area)) >= 10) cor_vars <- c(cor_vars, "log_area")
@@ -348,6 +400,10 @@ if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) cor_vars <-
 if ("MaxLinearDimension_cm" %in% names(dat_disp) && sum(!is.na(dat_disp$MaxLinearDimension_cm)) >= 10) {
   cor_vars <- c(cor_vars, "MaxLinearDimension_cm")
 }
+if ("DepthMin_m_num" %in% names(dat_disp) && is.numeric(dat_disp$DepthMin_m_num) &&
+    sum(!is.na(dat_disp$DepthMin_m_num)) >= 10) cor_vars <- c(cor_vars, "DepthMin_m_num")
+if ("DepthMax_m_num" %in% names(dat_disp) && is.numeric(dat_disp$DepthMax_m_num) &&
+    sum(!is.na(dat_disp$DepthMax_m_num)) >= 10) cor_vars <- c(cor_vars, "DepthMax_m_num")
 cor_df <- dat_disp %>% select(any_of(cor_vars)) %>% na.omit()
 if (nrow(cor_df) >= 10) {
   cor_mat <- cor(cor_df)
@@ -419,34 +475,92 @@ dd_by_order <- dat %>% filter(iucn_dd) %>% count(order_name, sort = TRUE)
 dd_priority <- dat %>% filter(iucn_dd & !has_dispersal) %>%
   filter(Length > 100 | Resilience %in% c("Very low", "Low")) %>%
   select(ScientificName, Length, Resilience, DemersPelag, any_of("CFAR"),
-         any_of(c("PrimaryHabitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm")))
+         any_of(c("PrimaryHabitat", "Habitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm",
+           "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246")))
 write_csv(dd_profile, "ProcessedData/analytical/17_dd_species_profile.csv")
 write_csv(dd_priority, "ProcessedData/analytical/18_dd_priority_species.csv")
 
-# ---- 9) OPTIONAL: MULTIVARIATE CLUSTERING ----
-message("=== 9) MULTIVARIATE CLUSTERING (optional) ===")
+# ---- 9) MULTIVARIATE CLUSTERING ----
+message("=== 9) MULTIVARIATE CLUSTERING ===")
 if (nrow(dat_disp) >= 20) {
   clust_df <- dat_disp %>%
     select(ScientificName, dispersal_mean, Length, area, any_of("CFAR"), DemersPelag, code, primary_method,
-           any_of(c("PrimaryHabitat", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1"))) %>%
+           any_of(c("PrimaryHabitat", "Habitat", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1",
+             "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246"))) %>%
     drop_na(dispersal_mean, Length)
   clust_vars <- c("dispersal_mean", "Length")
   if (sum(!is.na(clust_df$area)) >= 10) clust_vars <- c(clust_vars, "area")
   if (sum(!is.na(clust_df$CFAR)) >= 15) clust_vars <- c(clust_vars, "CFAR")
+  if ("MaxLinearDimension_cm" %in% names(clust_df) && is.numeric(clust_df$MaxLinearDimension_cm) &&
+      sum(!is.na(clust_df$MaxLinearDimension_cm)) >= 10) clust_vars <- c(clust_vars, "MaxLinearDimension_cm")
+  if ("DepthMin_m_num" %in% names(clust_df) && is.numeric(clust_df$DepthMin_m_num) &&
+      sum(!is.na(clust_df$DepthMin_m_num)) >= 10) clust_vars <- c(clust_vars, "DepthMin_m_num")
+  if ("DepthMax_m_num" %in% names(clust_df) && is.numeric(clust_df$DepthMax_m_num) &&
+      sum(!is.na(clust_df$DepthMax_m_num)) >= 10) clust_vars <- c(clust_vars, "DepthMax_m_num")
   clust_df <- clust_df %>% drop_na(any_of(clust_vars))
   if (nrow(clust_df) >= 15) {
     clust_scaled <- clust_df %>% mutate(across(all_of(clust_vars), ~ scale(.x)[, 1]))
-    km <- kmeans(clust_scaled %>% select(all_of(clust_vars)), centers = 3, nstart = 25)
+    clust_mat <- clust_scaled %>% select(all_of(clust_vars)) %>% as.matrix()
+
+    # 9.1 K-means (k=3)
+    km <- kmeans(clust_mat, centers = 3, nstart = 25)
     clust_out <- clust_df %>% mutate(cluster = factor(km$cluster))
     clust_summary <- clust_out %>%
       group_by(cluster) %>%
       summarise(n = n(), median_disp = median(dispersal_mean),
                 median_length = median(Length, na.rm = TRUE),
-                dominant_habitat = names(which.max(table(na.omit(DemersPelag)))),
+                dominant_demers = names(which.max(table(na.omit(DemersPelag)))),
                 .groups = "drop")
     write_csv(clust_out, "ProcessedData/analytical/20_cluster_membership.csv")
     write_csv(clust_summary, "ProcessedData/analytical/21_cluster_summary.csv")
-    message("Clusters saved to ProcessedData/analytical/20-21_*.csv")
+
+    # 9.2 Cluster ecological profile (composition of habitat vars per cluster)
+    clust_profile_list <- list()
+    for (hv in c("PrimaryHabitat", "Habitat", "BodySizeClass", "EcomorphotypeLevel1", "DemersPelag")) {
+      if (hv %in% names(clust_out)) {
+        prof <- clust_out %>% filter(!is.na(.data[[hv]])) %>%
+          count(cluster, .data[[hv]], name = "n_species") %>%
+          mutate(variable = hv) %>% rename(category = 2)
+        clust_profile_list[[hv]] <- prof
+      }
+    }
+    if (length(clust_profile_list) > 0) {
+      clust_profile <- bind_rows(clust_profile_list)
+      write_csv(clust_profile, "ProcessedData/analytical/21b_cluster_ecological_profile.csv")
+    }
+
+    # 9.3 Elbow plot (within-cluster SS vs k)
+    k_range <- 2:min(8, nrow(clust_mat) %/% 5)
+    wss <- sapply(k_range, function(k) kmeans(clust_mat, centers = k, nstart = 15)$tot.withinss)
+    elbow_df <- tibble(k = k_range, tot_withinss = wss)
+    write_csv(elbow_df, "ProcessedData/analytical/21c_cluster_elbow.csv")
+    p_elbow <- ggplot(elbow_df, aes(x = k, y = tot_withinss)) +
+      geom_line(linewidth = 1) + geom_point(size = 3) +
+      theme_minimal() + labs(title = "Elbow plot: choose k for k-means", x = "Number of clusters (k)", y = "Within-cluster SS")
+    ggsave(fig_path(15, "cluster_elbow"), p_elbow, width = 7, height = 5, dpi = 150)
+
+    # 9.4 Hierarchical clustering dendrogram (optional: requires ggdendro)
+    hc <- hclust(dist(clust_mat), method = "ward.D2")
+    if (requireNamespace("ggdendro", quietly = TRUE)) {
+      p_dendro <- ggdendro::ggdendrogram(hc, rotate = FALSE, theme_dendro = FALSE) +
+        theme_minimal() + labs(title = "Hierarchical clustering (Ward.D2) dendrogram",
+          subtitle = paste("Variables:", paste(clust_vars, collapse = ", ")))
+      ggsave(fig_path(16, "cluster_dendrogram"), p_dendro, width = 10, height = 5, dpi = 150)
+    } else {
+      dend_path <- fig_path(16, "cluster_dendrogram")
+      png(dend_path, width = 800, height = 400, res = 120)
+      plot(hc, main = "Hierarchical clustering (Ward.D2)", xlab = "", sub = "")
+      dev.off()
+    }
+
+    # 9.5 Dispersal by cluster boxplot
+    p_clust_disp <- ggplot(clust_out, aes(x = cluster, y = dispersal_mean, fill = cluster)) +
+      geom_boxplot(alpha = 0.7) + scale_y_log10() + theme_minimal() +
+      theme(legend.position = "none") +
+      labs(title = "Dispersal by cluster", x = "Cluster", y = "Mean dispersal (km)")
+    ggsave(fig_path(17, "dispersal_by_cluster"), p_clust_disp, width = 8, height = 5, dpi = 150)
+
+    message("Clusters saved to ProcessedData/analytical/20-21*.csv; figures 15-17 saved")
   }
 }
 
