@@ -18,7 +18,6 @@ venv/
 
 # Generated data and figures (reproducible via pipeline)
 Report.html
-reports/Report.html
 RawData/*.csv
 RawData/**/*.csv
 ProcessedData/*.csv

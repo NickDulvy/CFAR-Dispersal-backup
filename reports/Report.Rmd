@@ -240,12 +240,26 @@ Full model plus scale(CFAR). All analysis species have CFAR (complete-case merge
 
 ## VIF / collinearity
 
-```{r fig-vif, out.width="90%"}
+Variance inflation factor by predictor and model. VIF > 5 moderate, > 10 severe collinearity. Requires `performance` package.
+
+```{r fig-vif-plot, out.width="90%"}
 p <- fig_paths[grepl("model_vif", names(fig_paths))][1]
-if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+if (length(p) > 0 && file.exists(p)) {
+  knitr::include_graphics(p)
+} else {
+  cat("*VIF figure not found. Run `05_mixed_effects_model.R` with `performance` installed.*")
+}
 ```
 
-Variance inflation factor by predictor and model. VIF > 5 moderate, > 10 severe collinearity. Requires `performance` package.
+```{r fig-vif-table}
+vif_csv <- if (file.exists("ProcessedData/model_vif.csv")) "ProcessedData/model_vif.csv" else file.path("..", "ProcessedData", "model_vif.csv")
+if (file.exists(vif_csv)) {
+  vif_tab <- read.csv(vif_csv)
+  knitr::kable(vif_tab, digits = 2, caption = "VIF by predictor and model")
+} else {
+  cat("*VIF table not found. Run `05_mixed_effects_model.R` with `performance` installed.*")
+}
+```
 
 ---
 
