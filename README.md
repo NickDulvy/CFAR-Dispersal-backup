@@ -78,10 +78,10 @@ VIF checks and diagnostic plots (residuals, Q-Q, actual vs predicted, coefficien
 
 ### 5. Report
 
-`Report.Rmd` embeds all figures in order with explanatory text. Render to HTML:
+`reports/Report.Rmd` embeds all figures in order with explanatory text. Render to HTML (from project root):
 
 ```r
-rmarkdown::render("Report.Rmd")
+rmarkdown::render("reports/Report.Rmd")
 ```
 
 ---
@@ -94,9 +94,9 @@ rmarkdown::render("Report.Rmd")
 | `RawData/` | Source data (habitat, SharkRay-MPA) |
 | `ProcessedData/` | Merged and analytic datasets |
 | `Figures/` | Plots (timestamped) |
-| `Report.html` | Rendered HTML report |
+| `reports/` | Markdown docs, Report.Rmd; rendered Report.html |
 
-**Docs:** [ISSUES.md](ISSUES.md) — limitations and caveats; [ISSUES_GITHUB.md](ISSUES_GITHUB.md) — copy-paste format for GitHub issues.
+**Docs:** [reports/ISSUES.md](reports/ISSUES.md) — limitations; [reports/ISSUES_GITHUB.md](reports/ISSUES_GITHUB.md) — GitHub issues.
 
 ---
 
@@ -106,7 +106,7 @@ rmarkdown::render("Report.Rmd")
 install.packages(c("tidyverse", "lme4", "httr", "googlesheets4", "performance", "rmarkdown"))
 ```
 
-**Habitat (Google Sheets):** See [GOOGLE_SHEETS_SETUP.md](GOOGLE_SHEETS_SETUP.md). Requires service account JSON and sheet shared with that account.
+**Habitat (Google Sheets):** See [reports/GOOGLE_SHEETS_SETUP.md](reports/GOOGLE_SHEETS_SETUP.md). Requires service account JSON and sheet shared with that account.
 
 **CFAR:** `02b_import_cfar.R` expects shark-CFAR-journey repo locally; update path as needed.
 
@@ -126,4 +126,4 @@ source("Code/04_eda.R")
 source("Code/05_mixed_effects_model.R")
 ```
 
-Order: 02 → 02b → 01 (optional) → 03 → 04 → 05. Then render `Report.Rmd` for the HTML summary.
+Order: 02 → 02b → 01 (optional) → 03 → 04 → 05. Then render `reports/Report.Rmd` for the HTML summary.

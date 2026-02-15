@@ -6,7 +6,7 @@
 # Options: Use archived data (existing habitat_sheet_*.csv) or re-import from Google.
 # Non-interactive: set HABITAT_USE_ARCHIVED=1 to use most recent archive; 0 to re-import.
 #
-# Auth: googlesheets4. See GOOGLE_SHEETS_SETUP.md for GCP_SA_KEY.
+# Auth: googlesheets4. See reports/GOOGLE_SHEETS_SETUP.md for GCP_SA_KEY.
 
 library(tidyverse)
 library(googlesheets4)

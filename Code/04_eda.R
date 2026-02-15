@@ -477,7 +477,7 @@ LIMITATIONS (auto-generated from EDA run):
 - Missingness: LongevityWild ~89%% missing; Length ~11%%; dispersal ~89%% (shapes model sample size)
 - IUCN: Chondrichthyan_IUCNstatus; may differ temporally from dispersal/tag data
 - CFAR: from shark-CFAR-journey CFARdata_240822; coverage fixed by complete-case merge
-See ISSUES.md for full details.
+See reports/ISSUES.md for full details.
 ", n_total, n_with_disp, pct_disp)
 writeLines(trimws(limitations), "ProcessedData/19_limitations.txt")
 message("Limitations saved to ProcessedData/19_limitations.txt")

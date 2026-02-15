@@ -13,8 +13,8 @@ output:
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
-# Find newest figure per base name (handles timestamped and non-timestamped filenames)
-fig_dir <- "Figures"
+# Find newest figure per base name (run from project root; Figures/ is sibling to reports/)
+fig_dir <- if (dir.exists("Figures")) "Figures" else file.path("..", "Figures")
 fig_files <- list.files(fig_dir, pattern = "\\.png$", full.names = TRUE)
 fig_bases <- sub("_\\d{8}_\\d{6}\\.png$", "", basename(fig_files))
 fig_bases <- sub("\\.png$", "", fig_bases)
