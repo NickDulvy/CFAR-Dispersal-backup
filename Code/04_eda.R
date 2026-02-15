@@ -7,8 +7,8 @@
 # Run from project root. Prerequisites: 03_merge_data.R (outputs complete cases with CFAR)
 #
 # Structure: Data audit → Variable engineering → Descriptives → Tag methodology →
-#            Dispersal distributions → Ecological correlates → Conservation lens →
-#            Clustering → Deliverables
+#            Dispersal distributions → Ecological correlates (incl. predictor correlation) →
+#            Conservation lens → Clustering → Deliverables
 
 library(tidyverse)
 
@@ -315,7 +315,30 @@ if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) {
   ggsave(fig_path(11, "dispersal_vs_cfar_bivariate"), p_cfar_biv, width = 8, height = 5, dpi = 150)
 }
 
-# 6.2 Method confounding: does ecology differ by tag type?
+# 6.2 Cross-correlation of numeric predictors (screens multicollinearity for modelling)
+cor_vars <- c("log_Length", "log_dispersal_mean", "Vulnerability")
+if ("log_area" %in% names(dat_disp) && sum(!is.na(dat_disp$log_area)) >= 10) cor_vars <- c(cor_vars, "log_area")
+if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) cor_vars <- c(cor_vars, "CFAR")
+cor_df <- dat_disp %>% select(any_of(cor_vars)) %>% na.omit()
+if (nrow(cor_df) >= 10) {
+  cor_mat <- cor(cor_df)
+  cor_long <- as.data.frame.table(cor_mat) %>%
+    as_tibble() %>%
+    rename(var1 = Var1, var2 = Var2, r = Freq) %>%
+    mutate(r = round(r, 2))
+  write_csv(cor_long, "ProcessedData/14b_predictor_correlation.csv")
+  p_cor <- ggplot(cor_long, aes(var1, var2, fill = r)) +
+    geom_tile() +
+    geom_text(aes(label = r), size = 3.5) +
+    scale_fill_gradient2(low = "steelblue", mid = "white", high = "coral2", midpoint = 0, limits = c(-1, 1)) +
+    theme_minimal() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "right") +
+    labs(title = "Predictor correlation matrix", x = "", y = "", fill = "r")
+  ggsave(fig_path(12, "predictor_correlation"), p_cor, width = 8, height = 6, dpi = 150)
+  message("Predictor correlation saved to ProcessedData/14b_predictor_correlation.csv")
+}
+
+# 6.3 Method confounding
 method_eco <- dat_disp %>% filter(!is.na(primary_method)) %>%
   group_by(primary_method) %>%
   summarise(n = n(), mean_Length = mean(Length, na.rm = TRUE),
@@ -441,15 +464,19 @@ write_csv(dat, "ProcessedData/analytic_dataset.csv")
 message("Clean analytic dataset saved to ProcessedData/analytic_dataset.csv")
 
 # ---- 11) LIMITATIONS ----
-limitations <- "
-LIMITATIONS (auto-generated):
-- Method confounding: species with satellite tags may differ systematically from mark-recapture
-- Uneven sampling: dispersal estimates available for ~80 species of 1000+ chondrichthyans
-- Missingness: Length, LongevityWild, area, CFAR often missing; affects multivariable models
-- tag_type/primary_method inference may misclassify when multiple methods present
-- IUCN code from different sources may have temporal mismatches
-- CFAR from shark-CFAR-journey: ~472 species matched; coverage varies by order/family
-"
+n_with_disp <- sum(dat$has_dispersal, na.rm = TRUE)
+n_total <- nrow(dat)
+pct_disp <- round(100 * n_with_disp / n_total, 0)
+limitations <- sprintf("
+LIMITATIONS (auto-generated from EDA run):
+- Merge: complete-case CFAR only; N=%d species; of these, N=%d have dispersal estimates (~%s%%)
+- Method confounding: satellite vs mark-recapture vs passive may differ systematically by ecology
+- primary_method: inferred when multiple tag types present; may misclassify mixed-method species
+- Missingness: LongevityWild ~89%% missing; Length ~11%%; dispersal ~89%% (shapes model sample size)
+- IUCN: Chondrichthyan_IUCNstatus; may differ temporally from dispersal/tag data
+- CFAR: from shark-CFAR-journey CFARdata_240822; coverage fixed by complete-case merge
+See ISSUES.md for full details.
+", n_total, n_with_disp, pct_disp)
 writeLines(trimws(limitations), "ProcessedData/19_limitations.txt")
 message("Limitations saved to ProcessedData/19_limitations.txt")
 

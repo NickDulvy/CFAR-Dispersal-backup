@@ -45,6 +45,7 @@
 #
 #   - Check singular fit: random effect variance = 0 means drop that term
 #   - Residuals vs fitted; qqnorm; scale-location
+#   - VIF: performance::check_collinearity (VIF > 5 moderate, > 10 severe)
 #   - Influence: dfbeta, cooks.distance (use influence.ME or performance::check_model)
 #
 # =============================================================================
@@ -219,6 +220,40 @@ if (fit_m3) summ_lines <- c(summ_lines, "", "=== Model 3 (+ Vulnerability) ===",
 if (fit_m4) summ_lines <- c(summ_lines, "", "=== Model 4 (+ CFAR) ===", capture.output(summary(m4)))
 writeLines(summ_lines, "ProcessedData/model_summaries.txt")
 
+# ---- VIF / collinearity checks ----
+# performance::check_collinearity works with lm and lmerMod; VIF > 5 moderate, > 10 severe
+if (requireNamespace("performance", quietly = TRUE)) {
+  vif_one <- function(m, model_name) {
+    v <- try(performance::check_collinearity(m), silent = TRUE)
+    if (inherits(v, "try-error") || is.null(v)) return(NULL)
+    vdf <- as.data.frame(v)
+    vdf$model <- model_name
+    vdf
+  }
+  vif_list <- list(
+    vif_one(m1, "m1_full"),
+    vif_one(m2, "m2_minimal")
+  )
+  if (fit_m3) vif_list[[length(vif_list) + 1]] <- vif_one(m3, "m3_vulnerability")
+  if (fit_m4) vif_list[[length(vif_list) + 1]] <- vif_one(m4, "m4_cfar")
+  vif_df <- bind_rows(Filter(Negate(is.null), vif_list))
+  if (nrow(vif_df) > 0) {
+    write_csv(vif_df, "ProcessedData/model_vif.csv")
+    param_col <- if ("Parameter" %in% names(vif_df)) "Parameter" else names(vif_df)[1]
+    p_vif <- ggplot(vif_df, aes(x = reorder(.data[[param_col]], VIF), y = VIF, fill = model)) +
+      geom_col(position = "dodge") +
+      geom_hline(yintercept = 5, linetype = 2, colour = "grey40") +
+      geom_hline(yintercept = 10, linetype = 2, colour = "darkred") +
+      coord_flip() + theme_minimal() +
+      labs(title = "VIF by predictor and model", x = "", fill = "Model") +
+      theme(legend.position = "bottom")
+    ggsave(fig_path(26, "model_vif"), p_vif, width = 9, height = 6, dpi = 150)
+    message("VIF saved to ProcessedData/model_vif.csv")
+  }
+} else {
+  message("Install 'performance' for VIF checks: install.packages('performance')")
+}
+
 saveRDS(list(m1 = m1, m2 = m2, m3 = if (fit_m3) m3 else NULL, m4 = if (fit_m4) m4 else NULL), "ProcessedData/model_fits.rds")
-message("Models saved. Figures: 10-25 (residuals, Q-Q, actual vs pred, coefficients).")
+message("Models saved. Figures: 10-26 (residuals, Q-Q, actual vs pred, coefficients, VIF).")
 message("Fits: ProcessedData/model_fits_summary.csv, model_coefficients_all.csv, model_summaries.txt")

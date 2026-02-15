@@ -3,3 +3,4 @@ tidyverse
 lme4
 httr
 googlesheets4
+performance

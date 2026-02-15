@@ -21,6 +21,8 @@
 | `ProcessedData/` | Merged analysis-ready datasets (includes CFAR from shark-CFAR-journey) |
 | `Figures/` | Plots and visualisations |
 
+**Issues:** See [ISSUES.md](ISSUES.md). Copy-paste format for GitHub: [ISSUES_GITHUB.md](ISSUES_GITHUB.md).
+
 ## Pipeline
 
 1. **Import habitat sheet** – Habitat data from [Google Sheet](https://docs.google.com/spreadsheets/d/1ZUfb3A5_bl5giIhEPEddnQA8VNRzEZCysS5AHPh5LNk/edit?gid=878556655)
