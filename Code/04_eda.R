@@ -322,10 +322,12 @@ if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) cor_vars <-
 cor_df <- dat_disp %>% select(any_of(cor_vars)) %>% na.omit()
 if (nrow(cor_df) >= 10) {
   cor_mat <- cor(cor_df)
+  levs <- colnames(cor_mat)
   cor_long <- as.data.frame.table(cor_mat) %>%
     as_tibble() %>%
     rename(var1 = Var1, var2 = Var2, r = Freq) %>%
-    mutate(r = round(r, 2))
+    mutate(r = round(r, 2)) %>%
+    filter(match(as.character(var2), levs) >= match(as.character(var1), levs))
   write_csv(cor_long, "ProcessedData/14b_predictor_correlation.csv")
   p_cor <- ggplot(cor_long, aes(var1, var2, fill = r)) +
     geom_tile() +
