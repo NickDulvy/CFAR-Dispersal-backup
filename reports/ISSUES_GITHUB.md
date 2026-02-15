@@ -10,7 +10,7 @@ Five issues; one per section. Paste each block into a new GitHub issue.
 
 **Body:**
 ```markdown
-**Run order:** `02` → `02b` → `01` (optional) → `03` → `04` → `05` (or `run_all.R`).
+**Run order:** `02` → `02b` → `01` (optional) → `03` → `04` → `05` (or `PIrun_all.R`). Collaborators: use `Collaborator_run_all.R` with `ProcessedData/merged/merged_dispersal.csv`.
 
 **Sources:**
 - Dispersal: SharkRay-MPA (IUCNFishbaseWebDispersal, DispersalKernel_Properties)

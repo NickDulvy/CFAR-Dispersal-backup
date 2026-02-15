@@ -17,6 +17,8 @@ utils::globalVariables(c("has_dispersal", "dispersal_mean", "n"))
 
 # ---- Setup ----
 dir.create("Figures", showWarnings = FALSE)
+dir_out <- "ProcessedData/analytical"
+dir.create(dir_out, showWarnings = FALSE, recursive = TRUE)
 
 # IUCN Red List threat category colours (official)
 iucn_colours <- c(
@@ -32,10 +34,9 @@ iucn_colours <- c(
   "EW"  = "#542344",
   "EX"  = "#000000"
 )
-dir.create("ProcessedData", showWarnings = FALSE)
 fig_ts <- format(Sys.time(), "%Y%m%d_%H%M%S")
 fig_path <- function(num, name) file.path("Figures", sprintf("%02d_%s_%s.png", num, name, fig_ts))
-dat_raw <- read_csv("ProcessedData/merged_dispersal.csv", show_col_types = FALSE)
+dat_raw <- read_csv("ProcessedData/merged/merged_dispersal.csv", show_col_types = FALSE)
 
 message("=== 1) DATA AUDIT ===")
 
@@ -57,8 +58,8 @@ miss_report <- tibble(
   n_missing = colSums(is.na(dat_raw)),
   pct_missing = map_dbl(dat_raw, pct_miss)
 ) %>% arrange(desc(pct_missing))
-write_csv(miss_report, "ProcessedData/01_missingness_report.csv")
-message("Missingness report saved to ProcessedData/01_missingness_report.csv")
+write_csv(miss_report, "ProcessedData/analytical/01_missingness_report.csv")
+message("Missingness report saved to ProcessedData/analytical/01_missingness_report.csv")
 
 # 1.3 Coverage map
 dat_raw <- dat_raw %>%
@@ -78,7 +79,7 @@ coverage <- dat_raw %>%
     with_both = sum(has_dispersal & has_life_history, na.rm = TRUE),
     with_dispersal_and_CFAR = sum(has_dispersal & has_CFAR, na.rm = TRUE)
   )
-write_csv(coverage, "ProcessedData/02_coverage_summary.csv")
+write_csv(coverage, "ProcessedData/analytical/02_coverage_summary.csv")
 
 # 1.4 Range and plausibility checks
 range_checks <- list()
@@ -160,13 +161,25 @@ comp_family <- dat %>% count(family_nam, sort = TRUE) %>% head(15)
 comp_demers <- dat %>% count(DemersPelag, sort = TRUE)
 comp_resil <- dat %>% count(Resilience, sort = TRUE)
 comp_iucn <- dat %>% count(code, sort = TRUE)
-write_csv(comp_order, "ProcessedData/03_composition_order.csv")
-write_csv(comp_demers, "ProcessedData/04_composition_demerspelag.csv")
-write_csv(comp_iucn, "ProcessedData/05_composition_iucn.csv")
+write_csv(comp_order, "ProcessedData/analytical/03_composition_order.csv")
+write_csv(comp_demers, "ProcessedData/analytical/04_composition_demerspelag.csv")
+write_csv(comp_iucn, "ProcessedData/analytical/05_composition_iucn.csv")
+# Habitat vars from 01 import (PrimaryHabitat, BodySizeClass, EcomorphotypeLevel1)
+if ("PrimaryHabitat" %in% names(dat)) {
+  write_csv(dat %>% count(PrimaryHabitat, sort = TRUE), "ProcessedData/analytical/05a_composition_primary_habitat.csv")
+}
+if ("BodySizeClass" %in% names(dat)) {
+  write_csv(dat %>% count(BodySizeClass, sort = TRUE), "ProcessedData/analytical/05b_composition_body_size.csv")
+}
+if ("EcomorphotypeLevel1" %in% names(dat)) {
+  write_csv(dat %>% count(EcomorphotypeLevel1, sort = TRUE), "ProcessedData/analytical/05c_composition_ecomorphotype.csv")
+}
 
 # 3.2 Data availability bias
 bias_cols <- c("Length", "LongevityWild", "Vulnerability", "DemersPelag", "code")
 if ("CFAR" %in% names(dat)) bias_cols <- c(bias_cols, "CFAR")
+habitat_vars <- c("PrimaryHabitat", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1")
+bias_cols <- c(bias_cols, intersect(habitat_vars, names(dat)))
 bias_with <- dat %>% filter(has_dispersal) %>% select(any_of(bias_cols))
 bias_without <- dat %>% filter(!has_dispersal) %>% select(any_of(bias_cols))
 bias_summary <- bind_rows(
@@ -175,7 +188,7 @@ bias_summary <- bind_rows(
   bias_without %>% summarise(across(where(is.numeric), ~ mean(.x, na.rm = TRUE))) %>%
     mutate(group = "without_dispersal")
 )
-write_csv(bias_summary, "ProcessedData/06_data_availability_bias.csv")
+write_csv(bias_summary, "ProcessedData/analytical/06_data_availability_bias.csv")
 
 # ---- 4) TAG-METHODOLOGY EDA ----
 # FOCUS: Method confounding — does tag type bias dispersal estimates?
@@ -187,7 +200,7 @@ method_freq <- dat %>%
     passive = sum(has_passive, na.rm = TRUE),
     satellite = sum(has_satellite, na.rm = TRUE)
   ) %>% pivot_longer(everything(), names_to = "method", values_to = "n_species")
-write_csv(method_freq, "ProcessedData/07_tag_method_frequency.csv")
+write_csv(method_freq, "ProcessedData/analytical/07_tag_method_frequency.csv")
 
 # Consistency: tag_type vs method columns
 dat <- dat %>% mutate(
@@ -205,7 +218,7 @@ if (n_inconsistent > 0) message("WARNING: ", n_inconsistent, " species with meth
 # Fit summary
 if ("fit" %in% names(dat)) {
   fit_summary <- dat %>% filter(has_dispersal) %>% count(fit, sort = TRUE)
-  write_csv(fit_summary, "ProcessedData/08_fit_summary.csv")
+  write_csv(fit_summary, "ProcessedData/analytical/08_fit_summary.csv")
 }
 
 # ---- 5) DISPERSAL DISTRIBUTIONS ----
@@ -244,14 +257,24 @@ disp_by_demers <- group_dispersal(dat, "DemersPelag")
 disp_by_order <- group_dispersal(dat, "order_name") %>% filter(n >= 3)
 disp_by_code <- group_dispersal(dat, "code")
 disp_by_method <- group_dispersal(dat, "primary_method")
-write_csv(disp_by_demers, "ProcessedData/09_dispersal_by_demerspelag.csv")
+write_csv(disp_by_demers, "ProcessedData/analytical/09_dispersal_by_demerspelag.csv")
+# Dispersal by habitat vars (from 01 import) when present
+hv_files <- c(PrimaryHabitat = "primary_habitat", BodySizeClass = "body_size_class", EcomorphotypeLevel1 = "ecomorphotype")
+for (hv in names(hv_files)) {
+  if (hv %in% names(dat)) {
+    dd <- group_dispersal(dat, hv) %>% filter(n >= 3)
+    if (nrow(dd) > 0) {
+      write_csv(dd, sprintf("ProcessedData/analytical/09_dispersal_by_%s.csv", hv_files[hv]))
+    }
+  }
+}
 # CFAR: continuous - create quartiles for group comparison if available
 if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 20) {
   dat_disp <- dat_disp %>% mutate(CFAR_quartile = factor(ntile(CFAR, 4), labels = c("Q1 (low)", "Q2", "Q3", "Q4 (high)")))
   disp_by_cfar <- dat_disp %>% filter(!is.na(CFAR_quartile)) %>%
     group_by(CFAR_quartile) %>%
     summarise(n = n(), median_disp = median(dispersal_mean), median_CFAR = median(CFAR), .groups = "drop")
-  write_csv(disp_by_cfar, "ProcessedData/09b_dispersal_by_cfar_quartile.csv")
+  write_csv(disp_by_cfar, "ProcessedData/analytical/09b_dispersal_by_cfar_quartile.csv")
   p_cfar_q <- ggplot(dat_disp %>% filter(!is.na(CFAR_quartile)),
     aes(x = CFAR_quartile, y = dispersal_mean, fill = CFAR_quartile)) +
     geom_boxplot(alpha = 0.7) + scale_y_log10() + theme_minimal() +
@@ -259,8 +282,8 @@ if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 20) {
     labs(title = "Dispersal by CFAR quartile", x = "", y = "Mean dispersal (km)")
   ggsave(fig_path(10, "dispersal_by_cfar_quartile"), p_cfar_q, width = 8, height = 5, dpi = 150)
 }
-write_csv(disp_by_code, "ProcessedData/10_dispersal_by_iucn.csv")
-write_csv(disp_by_method, "ProcessedData/11_dispersal_by_method.csv")
+write_csv(disp_by_code, "ProcessedData/analytical/10_dispersal_by_iucn.csv")
+write_csv(disp_by_method, "ProcessedData/analytical/11_dispersal_by_method.csv")
 
 # Boxplots
 p_demers <- ggplot(dat_disp, aes(x = reorder(DemersPelag, dispersal_mean, median), y = dispersal_mean, fill = DemersPelag)) +
@@ -288,12 +311,13 @@ p_method <- ggplot(dat_disp %>% filter(!is.na(primary_method)),
 ggsave(fig_path(5, "dispersal_by_method"), p_method, width = 8, height = 5, dpi = 150)
 
 # Top/bottom species
+habitat_cols <- c("PrimaryHabitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm")
 top_disp <- dat_disp %>% arrange(desc(dispersal_mean)) %>% head(10) %>%
-  select(ScientificName, dispersal_mean, dispersal_sd, DemersPelag, code, any_of("CFAR"))
+  select(ScientificName, dispersal_mean, dispersal_sd, DemersPelag, code, any_of("CFAR"), any_of(habitat_cols))
 bot_disp <- dat_disp %>% arrange(dispersal_mean) %>% head(10) %>%
-  select(ScientificName, dispersal_mean, dispersal_sd, DemersPelag, code, any_of("CFAR"))
-write_csv(top_disp, "ProcessedData/12_top10_dispersal.csv")
-write_csv(bot_disp, "ProcessedData/13_bottom10_dispersal.csv")
+  select(ScientificName, dispersal_mean, dispersal_sd, DemersPelag, code, any_of("CFAR"), any_of(habitat_cols))
+write_csv(top_disp, "ProcessedData/analytical/12_top10_dispersal.csv")
+write_csv(bot_disp, "ProcessedData/analytical/13_bottom10_dispersal.csv")
 
 # ---- 6) ECOLOGICAL CORRELATES (BIVARIATE) ----
 # FOCUS: Which variables correlate with dispersal? Size, vuln, area, CFAR
@@ -329,6 +353,9 @@ if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) {
 cor_vars <- c("log_Length", "log_dispersal_mean", "Vulnerability")
 if ("log_area" %in% names(dat_disp) && sum(!is.na(dat_disp$log_area)) >= 10) cor_vars <- c(cor_vars, "log_area")
 if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) cor_vars <- c(cor_vars, "CFAR")
+if ("MaxLinearDimension_cm" %in% names(dat_disp) && sum(!is.na(dat_disp$MaxLinearDimension_cm)) >= 10) {
+  cor_vars <- c(cor_vars, "MaxLinearDimension_cm")
+}
 cor_df <- dat_disp %>% select(any_of(cor_vars)) %>% na.omit()
 if (nrow(cor_df) >= 10) {
   cor_mat <- cor(cor_df)
@@ -338,7 +365,7 @@ if (nrow(cor_df) >= 10) {
     rename(var1 = Var1, var2 = Var2, r = Freq) %>%
     mutate(r = round(r, 2)) %>%
     filter(match(as.character(var2), levs) >= match(as.character(var1), levs))
-  write_csv(cor_long, "ProcessedData/14b_predictor_correlation.csv")
+  write_csv(cor_long, "ProcessedData/analytical/14b_predictor_correlation.csv")
   p_cor <- ggplot(cor_long, aes(var1, var2, fill = r)) +
     geom_tile() +
     geom_text(aes(label = r), size = 3.5) +
@@ -347,7 +374,7 @@ if (nrow(cor_df) >= 10) {
     theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "right") +
     labs(title = "Predictor correlation matrix", x = "", y = "", fill = "r")
   ggsave(fig_path(12, "predictor_correlation"), p_cor, width = 8, height = 6, dpi = 150)
-  message("Predictor correlation saved to ProcessedData/14b_predictor_correlation.csv")
+  message("Predictor correlation saved to ProcessedData/analytical/14b_predictor_correlation.csv")
 }
 
 # 6.3 Method confounding
@@ -358,7 +385,7 @@ method_eco <- dat_disp %>% filter(!is.na(primary_method)) %>%
             n_demersal = sum(DemersPelag == "demersal", na.rm = TRUE),
             mean_CFAR = if ("CFAR" %in% names(dat_disp)) mean(CFAR, na.rm = TRUE) else NA_real_,
             .groups = "drop")
-write_csv(method_eco, "ProcessedData/14_method_ecology_summary.csv")
+write_csv(method_eco, "ProcessedData/analytical/14_method_ecology_summary.csv")
 
 # ---- 7) EXPLORATORY MODELS ----
 # FOCUS: Initial model of dispersal ~ ecology + method (family random effect)
@@ -369,8 +396,8 @@ if (requireNamespace("lme4", quietly = TRUE)) {
   if (nrow(dat_mod) >= 20) {
     m1 <- lme4::lmer(log_dispersal_mean ~ log_Length + DemersPelag + primary_method +
       (1 | family_nam), data = dat_mod, REML = TRUE)
-    capture.output(summary(m1), file = "ProcessedData/15_exploratory_model_summary.txt")
-    message("Exploratory model saved to ProcessedData/15_exploratory_model_summary.txt")
+    capture.output(summary(m1), file = "ProcessedData/analytical/15_exploratory_model_summary.txt")
+    message("Exploratory model saved to ProcessedData/analytical/15_exploratory_model_summary.txt")
   }
 }
 
@@ -382,7 +409,7 @@ threat_compare <- dat_disp %>%
   mutate(threatened = iucn_threatened) %>%
   group_by(threatened) %>%
   summarise(n = n(), median_disp = median(dispersal_mean), .groups = "drop")
-write_csv(threat_compare, "ProcessedData/16_threatened_vs_nonthreatened.csv")
+write_csv(threat_compare, "ProcessedData/analytical/16_threatened_vs_nonthreatened.csv")
 
 threat_fill <- c("FALSE" = unname(iucn_colours["LC"]), "TRUE" = unname(iucn_colours["CR"]))
 p_threat <- ggplot(dat_disp %>% filter(!is.na(iucn_threatened)),
@@ -400,15 +427,17 @@ dd_profile <- dat %>% filter(iucn_dd) %>%
 dd_by_order <- dat %>% filter(iucn_dd) %>% count(order_name, sort = TRUE)
 dd_priority <- dat %>% filter(iucn_dd & !has_dispersal) %>%
   filter(Length > 100 | Vulnerability > 50 | Resilience %in% c("Very low", "Low")) %>%
-  select(ScientificName, Length, Vulnerability, Resilience, DemersPelag, any_of("CFAR"))
-write_csv(dd_profile, "ProcessedData/17_dd_species_profile.csv")
-write_csv(dd_priority, "ProcessedData/18_dd_priority_species.csv")
+  select(ScientificName, Length, Vulnerability, Resilience, DemersPelag, any_of("CFAR"),
+         any_of(c("PrimaryHabitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm")))
+write_csv(dd_profile, "ProcessedData/analytical/17_dd_species_profile.csv")
+write_csv(dd_priority, "ProcessedData/analytical/18_dd_priority_species.csv")
 
 # ---- 9) OPTIONAL: MULTIVARIATE CLUSTERING ----
 message("=== 9) MULTIVARIATE CLUSTERING (optional) ===")
 if (nrow(dat_disp) >= 20) {
   clust_df <- dat_disp %>%
-    select(ScientificName, dispersal_mean, Length, Vulnerability, area, any_of("CFAR"), DemersPelag, code, primary_method) %>%
+    select(ScientificName, dispersal_mean, Length, Vulnerability, area, any_of("CFAR"), DemersPelag, code, primary_method,
+           any_of(c("PrimaryHabitat", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1"))) %>%
     drop_na(dispersal_mean, Length, Vulnerability)
   clust_vars <- c("dispersal_mean", "Length", "Vulnerability")
   if (sum(!is.na(clust_df$area)) >= 10) clust_vars <- c(clust_vars, "area")
@@ -424,9 +453,9 @@ if (nrow(dat_disp) >= 20) {
                 median_length = median(Length, na.rm = TRUE),
                 dominant_habitat = names(which.max(table(na.omit(DemersPelag)))),
                 .groups = "drop")
-    write_csv(clust_out, "ProcessedData/20_cluster_membership.csv")
-    write_csv(clust_summary, "ProcessedData/21_cluster_summary.csv")
-    message("Clusters saved to ProcessedData/20-21_*.csv")
+    write_csv(clust_out, "ProcessedData/analytical/20_cluster_membership.csv")
+    write_csv(clust_summary, "ProcessedData/analytical/21_cluster_summary.csv")
+    message("Clusters saved to ProcessedData/analytical/20-21_*.csv")
   }
 }
 
@@ -437,7 +466,9 @@ dict <- tibble(
     "Vulnerability", "Resilience", "area", "CFAR", "dispersal_mean", "dispersal_sd",
     "tag_type", "fit", "Num_tags", "has_markrecapt", "has_passive", "has_satellite",
     "primary_method", "n_methods_used", "cv_dispersal", "log_dispersal_mean",
-    "iucn_threatened", "iucn_dd", "has_CFAR"),
+    "iucn_threatened", "iucn_dd", "has_CFAR",
+    "PrimaryHabitat", "Habitat", "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246",
+    "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1"),
   description = c(
     "Species binomial",
     "Habitat: demersal, pelagic-oceanic, reef-associated, etc.",
@@ -462,18 +493,27 @@ dict <- tibble(
     "log(dispersal_mean+1)",
     "VU/EN/CR",
     "Data Deficient",
-    "Has CFAR value"
+    "Has CFAR value",
+    "Primary habitat (01 import)",
+    "Habitat category (01 import)",
+    "Depth min (m)",
+    "Depth max (m)",
+    "Endemic flag (01 import)",
+    "Max linear dimension cm (01 import)",
+    "Body size class (01 import)",
+    "Ecomorphotype level 1 (01 import)"
   ),
   type = c("character", "character", "factor", "numeric", "numeric", "numeric",
     "ordered", "numeric", "numeric", "numeric", "numeric", "character", "character", "numeric",
     "logical", "logical", "logical", "character", "integer", "numeric", "numeric",
-    "logical", "logical", "logical")
+    "logical", "logical", "logical",
+    "character", "character", "numeric", "numeric", "character", "numeric", "character", "character")
 )
-write_csv(dict, "ProcessedData/00_data_dictionary.csv")
+write_csv(dict, "ProcessedData/analytical/00_data_dictionary.csv")
 
 # Save clean analytic dataset
-write_csv(dat, "ProcessedData/analytic_dataset.csv")
-message("Clean analytic dataset saved to ProcessedData/analytic_dataset.csv")
+write_csv(dat, "ProcessedData/analytical/analytic_dataset.csv")
+message("Clean analytic dataset saved to ProcessedData/analytical/analytic_dataset.csv")
 
 # ---- 11) LIMITATIONS ----
 n_with_disp <- sum(dat$has_dispersal, na.rm = TRUE)
@@ -489,9 +529,9 @@ LIMITATIONS (auto-generated from EDA run):
 - CFAR: from shark-CFAR-journey CFARdata_240822; coverage fixed by complete-case merge
 See reports/ISSUES.md for full details.
 ", n_total, n_with_disp, pct_disp)
-writeLines(trimws(limitations), "ProcessedData/19_limitations.txt")
-message("Limitations saved to ProcessedData/19_limitations.txt")
+writeLines(trimws(limitations), "ProcessedData/analytical/19_limitations.txt")
+message("Limitations saved to ProcessedData/analytical/19_limitations.txt")
 
 message("\n=== EDA COMPLETE ===")
 message("Figures saved to Figures/ with format: NN_name_", fig_ts, ".png")
-message("Outputs: ProcessedData/ (tables, analytic dataset, dictionary) + Figures/ (plots)")
+message("Outputs: ProcessedData/analytical/ (tables, analytic dataset, dictionary) + Figures/ (plots)")

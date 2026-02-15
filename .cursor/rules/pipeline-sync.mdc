@@ -1,0 +1,16 @@
+---
+description: Keep Collaborator and PI pipelines in sync when changing analysis
+globs: Code/*.R
+alwaysApply: false
+---
+
+# Pipeline synchronisation
+
+When modifying the analysis pipeline:
+
+**Both `PIrun_all.R` and `Collaborator_run_all.R` must include the same analysis steps** (EDA, models, cleanup, report).
+
+- **PIrun_all.R**: Full pipeline (imports → merge → 04 → 05 → cleanup → report)
+- **Collaborator_run_all.R**: Runs from ProcessedData (04 → 05 → cleanup → report)
+
+Adding, removing, or reordering analysis scripts (e.g. 04_eda.R, 05_mixed_effects_model.R, cleanup_figures.R) — update **both** pipeline files.

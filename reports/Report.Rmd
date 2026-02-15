@@ -24,7 +24,7 @@ fig_paths <- sapply(fig_list, function(x) x[order(file.info(x)$mtime, decreasing
 
 # Overview
 
-This report presents figures from the CFAR-Dispersal exploratory data analysis and mixed-effects modelling pipeline. Figures are shown in pipeline order. Run `04_eda.R` and `05_mixed_effects_model.R` first (or `run_all.R`) to generate outputs.
+This report presents figures from the CFAR-Dispersal exploratory data analysis and mixed-effects modelling pipeline. Figures are shown in pipeline order. Run `04_eda.R` and `05_mixed_effects_model.R` first (or `PIrun_all.R` / `Collaborator_run_all.R`) to generate outputs.
 
 ---
 
@@ -145,7 +145,7 @@ Cross-correlation of numeric predictors (lower triangle). Screens for multicolli
 ## Model comparison (AIC)
 
 ```{r model-comparison}
-comp_path <- if (file.exists("ProcessedData/model_comparison_aic.csv")) "ProcessedData/model_comparison_aic.csv" else file.path("..", "ProcessedData", "model_comparison_aic.csv")
+comp_path <- if (file.exists("ProcessedData/analytical/model_comparison_aic.csv")) "ProcessedData/analytical/model_comparison_aic.csv" else file.path("..", "ProcessedData", "analytical", "model_comparison_aic.csv")
 if (file.exists(comp_path)) {
   comp <- read.csv(comp_path)
   knitr::kable(comp, format = "html", caption = "Model comparison by AIC (best = lowest AIC; delta_AIC = 0 is best)")
@@ -266,7 +266,7 @@ if (length(p) > 0 && file.exists(p)) {
 ```
 
 ```{r fig-vif-table}
-vif_path <- if (file.exists("ProcessedData/model_vif.csv")) "ProcessedData/model_vif.csv" else file.path("..", "ProcessedData", "model_vif.csv")
+vif_path <- if (file.exists("ProcessedData/analytical/model_vif.csv")) "ProcessedData/analytical/model_vif.csv" else file.path("..", "ProcessedData", "analytical", "model_vif.csv")
 if (file.exists(vif_path)) {
   vif_tab <- read.csv(vif_path)
   knitr::kable(vif_tab, format = "html", digits = 2, caption = "VIF by predictor and model")

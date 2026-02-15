@@ -1,8 +1,8 @@
-# run_all.R
-# Execute full pipeline: PATTERNS AND CORRELATES OF DISPERSAL
+# PIrun_all.R
+# Full pipeline (PI): Import → Merge → EDA → Models → Report
 #
-# Run from project root: source("Code/run_all.R")
-# Or: Rscript Code/run_all.R
+# Run from project root: source("Code/PIrun_all.R")
+# Or: Rscript Code/PIrun_all.R
 #
 # Requirements: Network (02 downloads from GitHub); shark-CFAR-journey repo for 02b
 #
@@ -27,7 +27,7 @@ run <- function(script) {
   })
 }
 
-message("=== CFAR-Dispersal pipeline: patterns and correlates of dispersal ===")
+message("=== CFAR-Dispersal pipeline (PI): patterns and correlates of dispersal ===")
 
 # Imports (02, 02b required; 01 optional)
 run("02_import_sharkray_mpa.R")

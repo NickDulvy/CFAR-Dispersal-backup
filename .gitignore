@@ -20,9 +20,11 @@ venv/
 Report.html
 RawData/*.csv
 RawData/**/*.csv
+ProcessedData/merged/*.csv
+ProcessedData/analytical/*.csv
 ProcessedData/*.csv
-ProcessedData/*.rds
-ProcessedData/*.txt
+ProcessedData/analytical/*.rds
+ProcessedData/analytical/*.txt
 Figures/*.png
 
 # OS

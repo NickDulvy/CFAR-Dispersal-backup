@@ -58,7 +58,7 @@ Exploratory analysis to:
 - **Assess method confounding** — Does ecology differ by tag type?
 - **Check multicollinearity** — Predictor correlation matrix (lower triangle)
 
-Outputs: tables in `ProcessedData/`, figures in `Figures/`, and `analytic_dataset.csv` for modelling.
+Outputs: tables in `ProcessedData/analytical/`, figures in `Figures/`, and `analytic_dataset.csv` for modelling.
 
 ### 4. Mixed-effects models (05)
 
@@ -92,7 +92,8 @@ rmarkdown::render("reports/Report.Rmd")
 |--------|---------|
 | `Code/` | Import, merge, EDA, and modelling scripts |
 | `RawData/` | Source data (habitat, SharkRay-MPA) |
-| `ProcessedData/` | Merged and analytic datasets |
+| `ProcessedData/merged/` | Outputs from scripts 01–03 (merged_dispersal.csv) |
+| `ProcessedData/analytical/` | Outputs from EDA (04) and models (05) |
 | `Figures/` | Plots (timestamped) |
 | `reports/` | Markdown docs, Report.Rmd; rendered Report.html |
 
@@ -114,10 +115,21 @@ install.packages(c("tidyverse", "lme4", "httr", "googlesheets4", "performance", 
 
 ## Run pipeline
 
+**PI (full pipeline):** Import → Merge → EDA → Models → Report
 ```r
 setwd("path/to/CFAR-Dispersal")
-source("Code/run_all.R")
-# Or stepwise:
+source("Code/PIrun_all.R")
+```
+
+**Collaborators:** Use existing `ProcessedData/merged/merged_dispersal.csv` (from PI). Skips import/merge.
+```r
+setwd("path/to/CFAR-Dispersal")
+source("Code/Collaborator_run_all.R")
+# Also works from Code/ or ProcessedData/ subdirectories
+```
+
+**Stepwise (PI):**
+```r
 source("Code/02_import_sharkray_mpa.R")
 source("Code/02b_import_cfar.R")
 source("Code/01_import_habitat.R")   # optional
@@ -126,4 +138,6 @@ source("Code/04_eda.R")
 source("Code/05_mixed_effects_model.R")
 ```
 
-Order: 02 → 02b → 01 (optional) → 03 → 04 → 05. Then render `reports/Report.Rmd` for the HTML summary.
+Order: 02 → 02b → 01 (optional) → 03 → 04 → 05. Both pipelines render `reports/Report.Rmd` automatically.
+
+**Development:** When adding or changing analysis steps, update both `PIrun_all.R` and `Collaborator_run_all.R` so they stay in sync.

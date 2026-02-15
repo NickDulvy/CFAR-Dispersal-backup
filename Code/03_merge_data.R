@@ -9,8 +9,8 @@
 library(tidyverse)
 
 raw_dir <- "RawData/SharkRay-MPA"
-out_dir <- "ProcessedData"
-dir.create(out_dir, showWarnings = FALSE)
+out_dir <- "ProcessedData/merged"
+dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
 # Load CFAR data (02b_import_cfar.R → RawData/CFAR/CFARdata_240822.csv)
 cfar_path <- file.path("RawData", "CFAR", "CFARdata_240822.csv")
@@ -72,7 +72,7 @@ message("Retained ", nrow(merged), " species with CFAR (complete cases for analy
 habitat_path <- file.path("RawData", "habitat_sheet.csv")
 if (file.exists(habitat_path)) {
   habitat <- read_csv(habitat_path, show_col_types = FALSE)
-  join_col <- intersect(names(habitat), c("ScientificName", "species", "binomial"))[1]
+  join_col <- intersect(names(habitat), c("ScientificName", "species", "binomial", "GenusSpaceSpecies"))[1]
   if (!is.na(join_col)) {
     merged <- merged %>%
       left_join(

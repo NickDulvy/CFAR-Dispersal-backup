@@ -60,7 +60,7 @@ fig_ts <- format(Sys.time(), "%Y%m%d_%H%M%S")
 fig_path <- function(num, name) file.path("Figures", sprintf("%02d_%s_%s.png", num, name, fig_ts))
 
 # Use analytic dataset (has primary_method, deduped)
-dat <- read_csv("ProcessedData/analytic_dataset.csv", show_col_types = FALSE) %>%
+dat <- read_csv("ProcessedData/analytical/analytic_dataset.csv", show_col_types = FALSE) %>%
   filter(has_dispersal, !is.na(log_dispersal_mean), !is.na(log_Length),
          !is.na(DemersPelag), !is.na(primary_method))
 
@@ -108,6 +108,32 @@ if (nrow(dat_cfar) >= 30) {
   fit_m4 <- TRUE
 } else {
   fit_m4 <- FALSE
+}
+
+# ---- Model 5: Full + habitat vars (BodySizeClass or MaxLinearDimension when available) ----
+fit_m5 <- FALSE
+if ("BodySizeClass" %in% names(dat)) {
+  dat_bs <- dat %>% filter(!is.na(BodySizeClass))
+  n_levels <- n_distinct(na.omit(dat_bs$BodySizeClass))
+  if (nrow(dat_bs) >= 30 && n_levels >= 2 && n_levels <= 6) {
+    m5 <- lmer(log_dispersal_mean ~ log_Length + DemersPelag + BodySizeClass + primary_method +
+                 (1 | family_nam), data = dat_bs, REML = TRUE)
+    if (inherits(m5, "lmerMod") && isSingular(m5)) {
+      m5 <- lm(log_dispersal_mean ~ log_Length + DemersPelag + BodySizeClass + primary_method, data = dat_bs)
+    }
+    fit_m5 <- TRUE
+  }
+} else if ("MaxLinearDimension_cm" %in% names(dat)) {
+  dat_mld <- dat %>% filter(!is.na(MaxLinearDimension_cm), MaxLinearDimension_cm > 0)
+  if (nrow(dat_mld) >= 30) {
+    dat_mld <- dat_mld %>% mutate(log_MaxLinearDim = log(MaxLinearDimension_cm))
+    m5 <- lmer(log_dispersal_mean ~ log_MaxLinearDim + DemersPelag + primary_method +
+                 (1 | family_nam), data = dat_mld, REML = TRUE)
+    if (inherits(m5, "lmerMod") && isSingular(m5)) {
+      m5 <- lm(log_dispersal_mean ~ log_MaxLinearDim + DemersPelag + primary_method, data = dat_mld)
+    }
+    fit_m5 <- TRUE
+  }
 }
 
 # ---- Helper: plot and save diagnostics for a model ----
@@ -176,6 +202,11 @@ if (fit_m4) {
   plot_model(m4, "m4_cfar", 22)
   coef_plot(m4, "m4_cfar", 25)
 }
+if (fit_m5) {
+  m5_fig <- if (fit_m4) 26 else 22
+  plot_model(m5, "m5_habitat", m5_fig)
+  coef_plot(m5, "m5_habitat", m5_fig + 3)
+}
 
 # ---- Save model fits ----
 fit_summary <- function(m, name) {
@@ -193,6 +224,7 @@ fits <- bind_rows(
 )
 if (fit_m3) fits <- bind_rows(fits, fit_summary(m3, "m3_vulnerability"))
 if (fit_m4) fits <- bind_rows(fits, fit_summary(m4, "m4_cfar"))
+if (fit_m5) fits <- bind_rows(fits, fit_summary(m5, "m5_habitat"))
 
 # AIC-based model comparison: delta_AIC = AIC - min(AIC); best = lowest AIC
 fits <- fits %>%
@@ -201,14 +233,15 @@ fits <- fits %>%
     best = AIC == min(AIC)
   ) %>%
   arrange(AIC)
-write_csv(fits, "ProcessedData/model_fits_summary.csv")
+write_csv(fits, "ProcessedData/analytical/model_fits_summary.csv")
 
 # Report-ready table: model comparison for printing
 model_descriptions <- c(
   m1_full = "log_Length + DemersPelag + primary_method + (1|family)",
   m2_minimal = "log_Length + primary_method + (1|family)",
   m3_vulnerability = "m1 + scale(Vulnerability)",
-  m4_cfar = "m1 + scale(CFAR)"
+  m4_cfar = "m1 + scale(CFAR)",
+  m5_habitat = "m1 + BodySizeClass or log(MaxLinearDimension_cm)"
 )
 model_comparison <- fits %>%
   mutate(
@@ -219,7 +252,7 @@ model_comparison <- fits %>%
     best_model = if_else(best, "yes", "")
   ) %>%
   select(model, formula, n_obs, AIC, delta_AIC, BIC, best_model)
-write_csv(model_comparison, "ProcessedData/model_comparison_aic.csv")
+write_csv(model_comparison, "ProcessedData/analytical/model_comparison_aic.csv")
 message("Best model by AIC: ", fits$model[fits$best][1])
 
 # Coefficients for each model
@@ -235,7 +268,8 @@ coef2 <- tidy_mod(m2) %>% mutate(model = "m2_minimal")
 all_coef <- bind_rows(coef1, coef2)
 if (fit_m3) all_coef <- bind_rows(all_coef, tidy_mod(m3) %>% mutate(model = "m3_vulnerability"))
 if (fit_m4) all_coef <- bind_rows(all_coef, tidy_mod(m4) %>% mutate(model = "m4_cfar"))
-write_csv(all_coef, "ProcessedData/model_coefficients_all.csv")
+if (fit_m5) all_coef <- bind_rows(all_coef, tidy_mod(m5) %>% mutate(model = "m5_habitat"))
+write_csv(all_coef, "ProcessedData/analytical/model_coefficients_all.csv")
 
 # Full summaries to text
 summ_lines <- c(
@@ -244,7 +278,8 @@ summ_lines <- c(
 )
 if (fit_m3) summ_lines <- c(summ_lines, "", "=== Model 3 (+ Vulnerability) ===", capture.output(summary(m3)))
 if (fit_m4) summ_lines <- c(summ_lines, "", "=== Model 4 (+ CFAR) ===", capture.output(summary(m4)))
-writeLines(summ_lines, "ProcessedData/model_summaries.txt")
+if (fit_m5) summ_lines <- c(summ_lines, "", "=== Model 5 (+ habitat: BodySizeClass or MaxLinearDimension) ===", capture.output(summary(m5)))
+writeLines(summ_lines, "ProcessedData/analytical/model_summaries.txt")
 
 # ---- VIF / collinearity checks ----
 # performance::check_collinearity works with lm and lmerMod; VIF > 5 moderate, > 10 severe
@@ -262,9 +297,10 @@ if (requireNamespace("performance", quietly = TRUE)) {
   )
   if (fit_m3) vif_list[[length(vif_list) + 1]] <- vif_one(m3, "m3_vulnerability")
   if (fit_m4) vif_list[[length(vif_list) + 1]] <- vif_one(m4, "m4_cfar")
+  if (fit_m5) vif_list[[length(vif_list) + 1]] <- vif_one(m5, "m5_habitat")
   vif_df <- bind_rows(Filter(Negate(is.null), vif_list))
   if (nrow(vif_df) > 0) {
-    write_csv(vif_df, "ProcessedData/model_vif.csv")
+    write_csv(vif_df, "ProcessedData/analytical/model_vif.csv")
     param_col <- if ("Parameter" %in% names(vif_df)) "Parameter" else names(vif_df)[1]
     p_vif <- ggplot(vif_df, aes(x = reorder(.data[[param_col]], VIF), y = VIF, fill = model)) +
       geom_col(position = "dodge") +
@@ -273,13 +309,15 @@ if (requireNamespace("performance", quietly = TRUE)) {
       coord_flip() + theme_minimal() +
       labs(title = "VIF by predictor and model", x = "", fill = "Model") +
       theme(legend.position = "bottom")
-    ggsave(fig_path(26, "model_vif"), p_vif, width = 9, height = 6, dpi = 150)
-    message("VIF saved to ProcessedData/model_vif.csv")
+    vif_fig <- 26 + 4 * (fit_m5)
+    ggsave(fig_path(vif_fig, "model_vif"), p_vif, width = 9, height = 6, dpi = 150)
+    message("VIF saved to ProcessedData/analytical/model_vif.csv")
   }
 } else {
   message("Install 'performance' for VIF checks: install.packages('performance')")
 }
 
-saveRDS(list(m1 = m1, m2 = m2, m3 = if (fit_m3) m3 else NULL, m4 = if (fit_m4) m4 else NULL), "ProcessedData/model_fits.rds")
+saveRDS(list(m1 = m1, m2 = m2, m3 = if (fit_m3) m3 else NULL, m4 = if (fit_m4) m4 else NULL,
+             m5 = if (fit_m5) m5 else NULL), "ProcessedData/analytical/model_fits.rds")
 message("Models saved. Figures: 10-26 (residuals, Q-Q, actual vs pred, coefficients, VIF).")
 message("Fits: model_fits_summary.csv, model_comparison_aic.csv, model_coefficients_all.csv, model_summaries.txt")
