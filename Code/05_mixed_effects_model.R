@@ -179,10 +179,6 @@ plot_model(m2, "m2_minimal", 14)
 coef_plot(m2, "m2_minimal", 17)
 
 if (fit_m3) {
-  plot_model(m3, "m3_vulnerability", 18)
-  coef_plot(m3, "m3_vulnerability", 21)
-}
-if (fit_m3) {
   plot_model(m3, "m3_cfar", 18)
   coef_plot(m3, "m3_cfar", 21)
 }

@@ -394,18 +394,33 @@ if ("DepthMax_m_num" %in% names(dat_disp) && is.numeric(dat_disp$DepthMax_m_num)
 }
 
 # 6.2 Cross-correlation of numeric predictors (screens multicollinearity for modelling)
+# Explicitly exclude Vulnerability (from IUCNFishbaseWebDispersal); include ecological vars when available
 cor_vars <- c("log_Length", "log_dispersal_mean")
 if ("log_area" %in% names(dat_disp) && sum(!is.na(dat_disp$log_area)) >= 10) cor_vars <- c(cor_vars, "log_area")
 if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) cor_vars <- c(cor_vars, "CFAR")
-if ("MaxLinearDimension_cm" %in% names(dat_disp) && sum(!is.na(dat_disp$MaxLinearDimension_cm)) >= 10) {
-  cor_vars <- c(cor_vars, "MaxLinearDimension_cm")
+if ("MaxLinearDimension_cm" %in% names(dat_disp) && is.numeric(dat_disp$MaxLinearDimension_cm) &&
+    sum(!is.na(dat_disp$MaxLinearDimension_cm)) >= 10) cor_vars <- c(cor_vars, "MaxLinearDimension_cm")
+if ("DepthMin_m_num" %in% names(dat_disp) && sum(!is.na(dat_disp$DepthMin_m_num)) >= 10) {
+  cor_vars <- c(cor_vars, "DepthMin_num")
 }
-if ("DepthMin_m_num" %in% names(dat_disp) && is.numeric(dat_disp$DepthMin_m_num) &&
-    sum(!is.na(dat_disp$DepthMin_m_num)) >= 10) cor_vars <- c(cor_vars, "DepthMin_m_num")
-if ("DepthMax_m_num" %in% names(dat_disp) && is.numeric(dat_disp$DepthMax_m_num) &&
-    sum(!is.na(dat_disp$DepthMax_m_num)) >= 10) cor_vars <- c(cor_vars, "DepthMax_m_num")
-cor_df <- dat_disp %>% select(any_of(cor_vars)) %>% na.omit()
-if (nrow(cor_df) >= 10) {
+if ("DepthMax_m_num" %in% names(dat_disp) && sum(!is.na(dat_disp$DepthMax_m_num)) >= 10) {
+  cor_vars <- c(cor_vars, "DepthMax_num")
+}
+cor_vars <- setdiff(cor_vars, "Vulnerability")
+# Build correlation df: coerce logical depth to numeric 0/1 when needed
+cor_df <- dat_disp
+if ("DepthMin_m_num" %in% names(cor_df) && "DepthMin_num" %in% cor_vars) {
+  cor_df <- cor_df %>% mutate(DepthMin_num = as.numeric(DepthMin_m_num))
+}
+if ("DepthMax_m_num" %in% names(cor_df) && "DepthMax_num" %in% cor_vars) {
+  cor_df <- cor_df %>% mutate(DepthMax_num = as.numeric(DepthMax_m_num))
+}
+cor_df <- cor_df %>% select(any_of(cor_vars)) %>% na.omit()
+# Drop zero-variance columns (e.g. constant depth flags) to avoid NA in cor()
+cor_sds <- cor_df %>% summarise(across(everything(), ~ sd(.x, na.rm = TRUE)))
+cor_vars_valid <- names(cor_sds)[as.vector(cor_sds > 0)]
+cor_df <- cor_df %>% select(any_of(cor_vars_valid))
+if (nrow(cor_df) >= 10 && ncol(cor_df) >= 2) {
   cor_mat <- cor(cor_df)
   levs <- colnames(cor_mat)
   cor_long <- as.data.frame.table(cor_mat) %>%
