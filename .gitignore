@@ -17,6 +17,7 @@ venv/
 *service-account*.json
 
 # Generated data and figures (reproducible via pipeline)
+Report.html
 RawData/*.csv
 RawData/**/*.csv
 ProcessedData/*.csv

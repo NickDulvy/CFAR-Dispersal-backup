@@ -1,63 +1,129 @@
 # CFAR-Dispersal
 
-## Analytical Focus
+Patterns and correlates of dispersal in chondrichthyans (sharks and rays), with emphasis on conservation status (CFAR, IUCN) and methodological considerations.
 
-**Primary aim:** Understand patterns and correlates of dispersal in chondrichthyans (sharks and rays).
+---
 
-- **Outcome:** Dispersal (mean dispersal distance, km) and its variation across species
-- **Correlates examined:**
-  - **Ecology:** Habitat (DemersPelag), body size (Length), longevity
-  - **Taxonomy:** Order, family (random effects)
-  - **Methodology:** Tag type (mark-recapture, passive, satellite) — critical to control for
-  - **Conservation:** IUCN status, CFAR index, Vulnerability
-- **Key questions:** How does dispersal vary by habitat, size, and risk? Is method confounding present?
+## Analytical aims
 
-## Structure
+**Primary question:** What drives variation in dispersal distance across shark and ray species, and how does this relate to conservation prioritisation?
+
+- **Outcome:** Mean dispersal distance (km), log-transformed for modelling
+- **Correlates:**
+  - **Ecology** — Habitat (DemersPelag), body size (Length)
+  - **Methodology** — Tag type (mark-recapture, passive, satellite), included to control confounding
+  - **Conservation** — CFAR index, Vulnerability, IUCN status
+
+**Key questions:**
+1. How does dispersal vary by habitat and body size?
+2. Does tag methodology bias dispersal estimates (method confounding)?
+3. Do higher-risk species (CFAR, Vulnerability, IUCN) show systematically different dispersal?
+4. Is dispersal predictable enough to inform conservation planning for Data Deficient species?
+
+---
+
+## Analysis sequence
+
+The pipeline follows a standard data → explore → model workflow:
+
+```
+Import (01, 02, 02b)  →  Merge (03)  →  EDA (04)  →  Models (05)  →  Report
+```
+
+### 1. Import (data acquisition)
+
+| Script | Data | Purpose |
+|--------|------|---------|
+| `02_import_sharkray_mpa.R` | SharkRay-MPA (dispersal, IUCN status, range area) | Dispersal estimates and IUCN metadata |
+| `02b_import_cfar.R` | shark-CFAR-journey (`CFARdata_240822.csv`) | CFAR conservation index |
+| `01_import_habitat.R` | Google Sheet (habitat / DemersPelag) | Optional; habitat categories |
+
+Dispersal comes from fitted kernels (DispersalKernel_Properties) and web estimates (IUCNFishbaseWebDispersal). CFAR and habitat extend the merge; habitat is optional.
+
+### 2. Merge (03)
+
+- Joins dispersal, CFAR, IUCN area, and habitat (if present)
+- **Retains complete cases with CFAR only** — species with non-missing CFAR (~457 species)
+- One row per species (`distinct(ScientificName)`)
+
+This defines the analysis universe: species with CFAR values and dispersal/IUCN data.
+
+### 3. EDA (04)
+
+Exploratory analysis to:
+
+- **Audit data** — Missingness, coverage, range checks
+- **Describe distributions** — Dispersal by habitat, IUCN, tag method
+- **Screen correlates** — Bivariate plots (dispersal vs length, vulnerability, area, CFAR)
+- **Assess method confounding** — Does ecology differ by tag type?
+- **Check multicollinearity** — Predictor correlation matrix (lower triangle)
+
+Outputs: tables in `ProcessedData/`, figures in `Figures/`, and `analytic_dataset.csv` for modelling.
+
+### 4. Mixed-effects models (05)
+
+Quantifies associations with **log(dispersal + 1)** while:
+
+- Controlling for **tag method** (primary_method)
+- Accounting for **taxonomic non-independence** via random effect `(1 | family_nam)`
+
+**Model sequence:**
+
+- **m1 (full):** log_Length + DemersPelag + primary_method + (1|family)
+- **m2 (minimal):** log_Length + primary_method + (1|family)
+- **m3:** m1 + scale(Vulnerability)
+- **m4:** m1 + scale(CFAR)
+
+VIF checks and diagnostic plots (residuals, Q-Q, actual vs predicted, coefficients) are produced for each model.
+
+### 5. Report
+
+`Report.Rmd` embeds all figures in order with explanatory text. Render to HTML:
+
+```r
+rmarkdown::render("Report.Rmd")
+```
+
+---
+
+## Project structure
 
 | Folder | Purpose |
 |--------|---------|
-| `Code/` | R scripts for import, merge, EDA, and modelling |
+| `Code/` | Import, merge, EDA, and modelling scripts |
 | `RawData/` | Source data (habitat, SharkRay-MPA) |
-| `ProcessedData/` | Merged analysis-ready datasets (includes CFAR from shark-CFAR-journey) |
-| `Figures/` | Plots and visualisations |
+| `ProcessedData/` | Merged and analytic datasets |
+| `Figures/` | Plots (timestamped) |
+| `Report.html` | Rendered HTML report |
 
-**Issues:** See [ISSUES.md](ISSUES.md). Copy-paste format for GitHub: [ISSUES_GITHUB.md](ISSUES_GITHUB.md).
+**Docs:** [ISSUES.md](ISSUES.md) — limitations and caveats; [ISSUES_GITHUB.md](ISSUES_GITHUB.md) — copy-paste format for GitHub issues.
 
-## Pipeline
-
-1. **Import habitat sheet** – Habitat data from [Google Sheet](https://docs.google.com/spreadsheets/d/1ZUfb3A5_bl5giIhEPEddnQA8VNRzEZCysS5AHPh5LNk/edit?gid=878556655)
-2. **Import SharkRay-MPA data** – From [RossDwyer/SharkRay-MPA](https://github.com/RossDwyer/SharkRay-MPA)
-2b. **Import CFAR data** – From shark-CFAR-journey repo (`CFARdata_240822.csv`)
-3. **Merge data** – Combine; retain complete cases with CFAR only (~457 species)
-4. **Exploratory EDA** – Explore distributions and relationships
-5. **Mixed effects model** – Dispersal modelling
+---
 
 ## Setup
 
 ```r
-# R packages used
-install.packages(c("tidyverse", "lme4", "httr", "googlesheets4"))
+install.packages(c("tidyverse", "lme4", "httr", "googlesheets4", "performance", "rmarkdown"))
 ```
 
-**Habitat import (Google Sheets):** See [GOOGLE_SHEETS_SETUP.md](GOOGLE_SHEETS_SETUP.md) to configure API access. You’ll need a service account JSON key and to share the sheet with that account.
+**Habitat (Google Sheets):** See [GOOGLE_SHEETS_SETUP.md](GOOGLE_SHEETS_SETUP.md). Requires service account JSON and sheet shared with that account.
+
+**CFAR:** `02b_import_cfar.R` expects shark-CFAR-journey repo locally; update path as needed.
+
+---
 
 ## Run pipeline
 
 ```r
 setwd("path/to/CFAR-Dispersal")
-source("Code/01_import_habitat.R")   # requires Google API setup first
+source("Code/run_all.R")
+# Or stepwise:
 source("Code/02_import_sharkray_mpa.R")
-source("Code/02b_import_cfar.R")     # requires shark-CFAR-journey repo locally
+source("Code/02b_import_cfar.R")
+source("Code/01_import_habitat.R")   # optional
 source("Code/03_merge_data.R")
 source("Code/04_eda.R")
 source("Code/05_mixed_effects_model.R")
 ```
 
-**One-command run:**
-
-```r
-source("Code/run_all.R")
-# Or: Rscript Code/run_all.R
-```
-
-Runs 02 → 02b → 01 (optional) → 03 → 04 → 05.
+Order: 02 → 02b → 01 (optional) → 03 → 04 → 05. Then render `Report.Rmd` for the HTML summary.
