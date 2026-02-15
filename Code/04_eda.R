@@ -14,6 +14,21 @@ library(tidyverse)
 
 # ---- Setup ----
 dir.create("Figures", showWarnings = FALSE)
+
+# IUCN Red List threat category colours (official)
+iucn_colours <- c(
+  "NA"  = "#C1B5A5",
+  "NE"  = "#FFFFFF",
+  "DD"  = "#D1D1C6",
+  "LC"  = "#60C659",
+  "NT"  = "#CCE226",
+  "VU"  = "#F9E814",
+  "EN"  = "#FC7F3F",
+  "CR"  = "#D81E05",
+  "RE"  = "#9B4F96",
+  "EW"  = "#542344",
+  "EX"  = "#000000"
+)
 dir.create("ProcessedData", showWarnings = FALSE)
 fig_ts <- format(Sys.time(), "%Y%m%d_%H%M%S")
 fig_path <- function(num, name) file.path("Figures", sprintf("%02d_%s_%s.png", num, name, fig_ts))
@@ -248,7 +263,9 @@ p_demers <- ggplot(dat_disp, aes(x = reorder(DemersPelag, dispersal_mean, median
 ggsave(fig_path(3, "dispersal_by_demerspelag"), p_demers, width = 8, height = 5, dpi = 150)
 
 p_iucn <- ggplot(dat_disp, aes(x = code, y = dispersal_mean, fill = code)) +
-  geom_boxplot(alpha = 0.7) + scale_y_log10() + theme_minimal() +
+  geom_boxplot(alpha = 0.7, colour = "grey30", linewidth = 0.4) +
+  scale_y_log10() + theme_minimal() +
+  scale_fill_manual(values = iucn_colours, na.value = "grey85", drop = FALSE) +
   theme(legend.position = "none") +
   labs(title = "Dispersal by IUCN status", x = "", y = "Mean dispersal (km)")
 ggsave(fig_path(4, "dispersal_by_iucn"), p_iucn, width = 8, height = 5, dpi = 150)
@@ -336,6 +353,8 @@ p_threat <- ggplot(dat_disp %>% filter(!is.na(iucn_threatened)),
   aes(x = factor(iucn_threatened, labels = c("Non-threatened", "Threatened")),
       y = dispersal_mean, fill = iucn_threatened)) +
   geom_boxplot(alpha = 0.7) + scale_y_log10() + theme_minimal() +
+  scale_fill_manual(values = c("FALSE" = iucn_colours["LC"], "TRUE" = iucn_colours["CR"]),
+    na.value = "grey85") +
   theme(legend.position = "none") +
   labs(title = "Dispersal: threatened vs non-threatened", x = "", y = "Mean dispersal (km)")
 ggsave(fig_path(9, "dispersal_threatened_vs_nonthreatened"), p_threat, width = 7, height = 5, dpi = 150)
