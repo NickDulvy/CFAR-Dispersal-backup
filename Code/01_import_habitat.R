@@ -16,8 +16,9 @@
 
 library(tidyverse)
 library(googlesheets4)
+library(here)
 
-out_dir <- "RawData"
+out_dir <- here("RawData")
 dir.create(out_dir, showWarnings = FALSE)
 
 # Columns to keep for downstream (03 merge). Set to NULL to keep all columns.

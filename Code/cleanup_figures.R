@@ -2,7 +2,9 @@
 # Run from project root. Removes older timestamped duplicates.
 # Also removes obsolete figures (e.g. demerspelag, superseded by primary_habitat).
 
-fig_dir <- "Figures"
+library(here)
+
+fig_dir <- here("Figures")
 figs <- list.files(fig_dir, pattern = "\\.png$", full.names = TRUE)
 # Remove obsolete demerspelag figures (replaced by primary_habitat)
 obsolete <- figs[grepl("demerspelag", basename(figs), ignore.case = TRUE)]

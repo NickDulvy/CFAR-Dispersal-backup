@@ -7,13 +7,14 @@
 # Run from project root. Prerequisites: 02_import_sharkray_mpa.R, 02b_import_cfar.R
 
 library(tidyverse)
+library(here)
 
-raw_dir <- "RawData/SharkRay-MPA"
-out_dir <- "ProcessedData/merged"
+raw_dir <- here("RawData", "SharkRay-MPA")
+out_dir <- here("ProcessedData", "merged")
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
 # Load CFAR data (02b_import_cfar.R → RawData/CFAR/CFARdata_240822.csv)
-cfar_path <- file.path("RawData", "CFAR", "CFARdata_240822.csv")
+cfar_path <- here("RawData", "CFAR", "CFARdata_240822.csv")
 if (file.exists(cfar_path)) {
   cfar <- read_csv(cfar_path, show_col_types = FALSE) %>%
     select(GenusSpaceSpecies, CFAR) %>%
@@ -35,7 +36,7 @@ dispersal_kernel <- read_csv(file.path(raw_dir, "DispersalKernel_Properties.csv"
 
 # Apply synonym map (dispersal_name -> name_to_use) if present
 # Format: habitat_name, cfar_name, dispersal_name, name_to_use (canonical = habitat GenusSpaceSpecies)
-synonym_path <- file.path("RawData", "dispersal_to_cfar_synonyms.csv")
+synonym_path <- here("RawData", "dispersal_to_cfar_synonyms.csv")
 if (file.exists(synonym_path)) {
   synonyms <- read_csv(synonym_path, show_col_types = FALSE) %>%
     filter(!is.na(name_to_use), nzchar(trimws(name_to_use)))
@@ -85,7 +86,7 @@ message("Retained ", nrow(merged), " species total (", n_cfar, " with CFAR, ", n
 
 # Merge habitat from Google Sheet (01_import_habitat.R → RawData/habitat_sheet.csv)
 # Explicitly pull Habitat and PrimaryHabitat; include taxonomy and other merge columns
-habitat_path <- file.path("RawData", "habitat_sheet.csv")
+habitat_path <- here("RawData", "habitat_sheet.csv")
 habitat_cols_keep <- c(
   "ScientificName", "GenusSpaceSpecies", "species", "binomial", "Subclass",
   "PrimaryHabitat", "Habitat", "Order", "Family", "GSTPRLCategory",

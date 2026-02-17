@@ -50,14 +50,15 @@
 library(tidyverse)
 library(lme4)
 library(ggplot2)
+library(here)
 
 # Setup
-dir.create("Figures", showWarnings = FALSE)
+dir.create(here("Figures"), showWarnings = FALSE)
 fig_ts <- format(Sys.time(), "%Y%m%d_%H%M%S")
-fig_path <- function(num, name) file.path("Figures", sprintf("%02d_%s_%s.png", num, name, fig_ts))
+fig_path <- function(num, name) file.path(here("Figures"), sprintf("%02d_%s_%s.png", num, name, fig_ts))
 
 # Use analytic dataset (has primary_method, deduped)
-dat <- read_csv("ProcessedData/analytical/analytic_dataset.csv", show_col_types = FALSE) %>%
+dat <- read_csv(here("ProcessedData", "analytical", "analytic_dataset.csv"), show_col_types = FALSE) %>%
   filter(has_dispersal, !is.na(log_dispersal_mean), !is.na(primary_method))
 # Full models require Length, PrimaryHabitat; use method-only when absent
 use_full <- nrow(dat) >= 15 && sum(!is.na(dat$log_Length)) >= 10 &&
@@ -255,7 +256,7 @@ fits <- fits %>%
     best = AIC == min(AIC)
   ) %>%
   arrange(AIC)
-write_csv(fits, "ProcessedData/analytical/model_fits_summary.csv")
+write_csv(fits, here("ProcessedData", "analytical", "model_fits_summary.csv"))
 
 # Report-ready table: model comparison for printing
 model_descriptions <- c(
@@ -273,7 +274,7 @@ model_comparison <- fits %>%
     best_model = if_else(best, "yes", "")
   ) %>%
   select(model, formula, n_obs, AIC, delta_AIC, BIC, best_model)
-write_csv(model_comparison, "ProcessedData/analytical/model_comparison_aic.csv")
+write_csv(model_comparison, here("ProcessedData", "analytical", "model_comparison_aic.csv"))
 message("Best model by AIC: ", fits$model[fits$best][1])
 
 # Coefficients for each model
@@ -289,7 +290,7 @@ coef2 <- tidy_mod(m2) %>% mutate(model = "m2_minimal")
 all_coef <- bind_rows(coef1, coef2)
 if (fit_m3) all_coef <- bind_rows(all_coef, tidy_mod(m3) %>% mutate(model = "m3_cfar"))
 if (fit_m4) all_coef <- bind_rows(all_coef, tidy_mod(m4) %>% mutate(model = "m4_habitat"))
-write_csv(all_coef, "ProcessedData/analytical/model_coefficients_all.csv")
+write_csv(all_coef, here("ProcessedData", "analytical", "model_coefficients_all.csv"))
 
 # Full summaries to text
 summ_lines <- c(
@@ -298,7 +299,7 @@ summ_lines <- c(
 )
 if (fit_m3) summ_lines <- c(summ_lines, "", "=== Model 3 (+ CFAR) ===", capture.output(summary(m3)))
 if (fit_m4) summ_lines <- c(summ_lines, "", "=== Model 4 (+ habitat: BodySizeClass or MaxLinearDimension) ===", capture.output(summary(m4)))
-writeLines(summ_lines, "ProcessedData/analytical/model_summaries.txt")
+writeLines(summ_lines, here("ProcessedData", "analytical", "model_summaries.txt"))
 
 # ---- VIF / collinearity checks ----
 # performance::check_collinearity works with lm and lmerMod; VIF > 5 moderate, > 10 severe
@@ -320,7 +321,7 @@ if (requireNamespace("performance", quietly = TRUE)) {
   if (fit_m4) vif_list[[length(vif_list) + 1]] <- vif_one(m4, "m4_habitat")
   vif_df <- bind_rows(Filter(Negate(is.null), vif_list))
   if (nrow(vif_df) > 0) {
-    write_csv(vif_df, "ProcessedData/analytical/model_vif.csv")
+    write_csv(vif_df, here("ProcessedData", "analytical", "model_vif.csv"))
     param_col <- if ("Parameter" %in% names(vif_df)) "Parameter" else names(vif_df)[1]
     p_vif <- ggplot(vif_df, aes(x = reorder(.data[[param_col]], VIF), y = VIF, fill = model)) +
       geom_col(position = "dodge") +
@@ -340,7 +341,7 @@ if (requireNamespace("performance", quietly = TRUE)) {
 
 saveRDS(
   list(m1 = m1, m2 = m2, m3 = if (fit_m3) m3 else NULL, m4 = if (fit_m4) m4 else NULL),
-  "ProcessedData/analytical/model_fits.rds"
+  here("ProcessedData", "analytical", "model_fits.rds")
 )
 message("Models saved. Figures: 10-26 (residuals, Q-Q, actual vs pred, coefficients, VIF).")
 message("Fits: model_fits_summary.csv, model_comparison_aic.csv, model_coefficients_all.csv, model_summaries.txt")

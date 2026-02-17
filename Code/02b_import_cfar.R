@@ -3,11 +3,12 @@
 # Source: /Users/nickdulvy/Documents/GitHub/shark-CFAR-journey/Data/Data_Raw/CFARdata_240822.csv
 
 library(tidyverse)
+library(here)
 
 CFAR_SOURCE <- "/Users/nickdulvy/Documents/GitHub/shark-CFAR-journey/Data/Data_Raw/CFARdata_240822.csv"
-out_dir <- file.path("RawData", "CFAR")
+out_dir <- here("RawData", "CFAR")
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-out_file <- file.path(out_dir, "CFARdata_240822.csv")
+out_file <- here("RawData", "CFAR", "CFARdata_240822.csv")
 
 if (!file.exists(CFAR_SOURCE)) {
   stop("CFAR source file not found: ", CFAR_SOURCE,

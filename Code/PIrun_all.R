@@ -12,14 +12,16 @@
 #   4     EDA (dispersal distributions, correlates, method checks)
 #   5     Mixed effects models
 
-# Ensure we're in project root
-proj_root <- if (basename(getwd()) == "Code") ".." else "."
+library(here)
+
+# Ensure we're in project root (here() uses .Rproj or git root)
+proj_root <- here()
 setwd(proj_root)
 
 run <- function(script) {
   message("\n>>> Running ", script, " ...")
   tryCatch({
-    source(file.path("Code", script), local = new.env())
+    source(here("Code", script), local = new.env())
     message("    OK")
   }, error = function(e) {
     message("    FAILED: ", e$message)
@@ -50,7 +52,7 @@ run("cleanup_figures.R")
 # Render report (ensure Report.html is updated)
 if (requireNamespace("rmarkdown", quietly = TRUE)) {
   message("\n>>> Rendering report ...")
-  rmarkdown::render("reports/Report.Rmd", output_dir = "reports", quiet = TRUE)
+  rmarkdown::render(here("reports", "Report.Rmd"), output_dir = here("reports"), quiet = TRUE)
   message("    Report saved to reports/Report.html")
 } else {
   message("\n(Install rmarkdown to auto-render report: install.packages('rmarkdown')")

@@ -4,17 +4,18 @@
 # Run from project root. Prerequisites: 01_import_habitat, 02_import_sharkray_mpa, 02b_import_cfar
 
 library(tidyverse)
+library(here)
 
-habitat <- read_csv("RawData/habitat_sheet.csv", show_col_types = FALSE)
+habitat <- read_csv(here("RawData", "habitat_sheet.csv"), show_col_types = FALSE)
 habitat_names <- habitat %>%
   filter(!is.na(GenusSpaceSpecies), nzchar(trimws(GenusSpaceSpecies))) %>%
   distinct(GenusSpaceSpecies = trimws(GenusSpaceSpecies))
 
-cfar <- read_csv("RawData/CFAR/CFARdata_240822.csv", show_col_types = FALSE) %>%
+cfar <- read_csv(here("RawData", "CFAR", "CFARdata_240822.csv"), show_col_types = FALSE) %>%
   filter(!is.na(CFAR)) %>%
   distinct(GenusSpaceSpecies = trimws(GenusSpaceSpecies))
 
-dispersal <- read_csv("RawData/SharkRay-MPA/DispersalKernel_Properties.csv", show_col_types = FALSE)
+dispersal <- read_csv(here("RawData", "SharkRay-MPA", "DispersalKernel_Properties.csv"), show_col_types = FALSE)
 # Match 02_import_sharkray_mpa: keep rows from 27 onwards
 if (nrow(dispersal) > 26) dispersal <- dispersal %>% slice(27:n())
 disp_names <- dispersal %>%
@@ -76,7 +77,7 @@ syn <- syn %>%
   select(habitat_name, cfar_name, dispersal_name, name_to_use) %>%
   arrange(dispersal_name)
 
-write_csv(syn, "RawData/dispersal_to_cfar_synonyms.csv")
+write_csv(syn, here("RawData", "dispersal_to_cfar_synonyms.csv"))
 message("Generated RawData/dispersal_to_cfar_synonyms.csv with ", nrow(syn), " rows")
 message("Columns: habitat_name (canonical), cfar_name, dispersal_name, name_to_use")
 message("Edit name_to_use to set canonical name for merge; 03_merge_data.R will use it.")

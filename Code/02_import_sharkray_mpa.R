@@ -11,6 +11,7 @@
 
 library(tidyverse)
 library(httr)
+library(here)
 
 BASE_URL <- "https://raw.githubusercontent.com/RossDwyer/SharkRay-MPA/master/Data"
 
@@ -21,12 +22,11 @@ FILE <- "DispersalKernel_Properties.csv"
 # GitHub columns: tag_type, Num_tags, ScientificName, fit, mean, sd, shape, scale, q.0., q.25., ...
 SHARKRAY_COLUMNS <- c("ScientificName", "tag_type", "Num_tags", "fit", "mean", "sd", "shape", "scale")
 
-# Run from project root: setwd("path/to/CFAR-Dispersal")
-out_dir <- file.path("RawData", "SharkRay-MPA")
+out_dir <- here("RawData", "SharkRay-MPA")
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
 url <- file.path(BASE_URL, FILE)
-dest <- file.path(out_dir, FILE)
+dest <- here("RawData", "SharkRay-MPA", FILE)
 message("Downloading ", FILE, " ...")
 tryCatch(
   {

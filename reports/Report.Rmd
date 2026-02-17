@@ -13,8 +13,9 @@ output:
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
-# Paths: run from project root (rmarkdown::render from project root)
-fig_dir <- if (dir.exists("Figures")) "Figures" else file.path("..", "Figures")
+library(here)
+# Paths: use here() for project-root paths (works when rendering from reports/ or root)
+fig_dir <- here("Figures")
 fig_files <- list.files(fig_dir, pattern = "\\.png$", full.names = TRUE)
 fig_bases <- sub("_\\d{8}_\\d{6}\\.png$", "", basename(fig_files))
 fig_bases <- sub("\\.png$", "", fig_bases)
@@ -228,7 +229,7 @@ Dispersal distribution by k-means cluster membership. Cluster ecological profile
 ## Model comparison (AIC)
 
 ```{r model-comparison}
-comp_path <- if (file.exists("ProcessedData/analytical/model_comparison_aic.csv")) "ProcessedData/analytical/model_comparison_aic.csv" else file.path("..", "ProcessedData", "analytical", "model_comparison_aic.csv")
+comp_path <- here("ProcessedData", "analytical", "model_comparison_aic.csv")
 if (file.exists(comp_path)) {
   comp <- read.csv(comp_path)
   knitr::kable(comp, format = "html", caption = "Model comparison by AIC (best = lowest AIC; delta_AIC = 0 is best)")
@@ -349,7 +350,7 @@ if (length(p) > 0 && file.exists(p)) {
 ```
 
 ```{r fig-vif-table}
-vif_path <- if (file.exists("ProcessedData/analytical/model_vif.csv")) "ProcessedData/analytical/model_vif.csv" else file.path("..", "ProcessedData", "analytical", "model_vif.csv")
+vif_path <- here("ProcessedData", "analytical", "model_vif.csv")
 if (file.exists(vif_path)) {
   vif_tab <- read.csv(vif_path)
   knitr::kable(vif_tab, format = "html", digits = 2, caption = "VIF by predictor and model")

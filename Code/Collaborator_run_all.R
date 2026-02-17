@@ -5,12 +5,15 @@
 # Or from Code/: source("Collaborator_run_all.R")
 # Or from ProcessedData/: source("../Code/Collaborator_run_all.R")
 #
-# Prerequisites: ProcessedData/merged_dispersal.csv (shared by PI from full pipeline)
+# Prerequisites: ProcessedData/merged/merged_dispersal.csv (shared by PI from full pipeline)
 #
 # Order: 04 EDA → 05 Models → cleanup figures → render report
 
+library(here)
+
 # ---- Find project root ----
 find_proj_root <- function() {
+  if (file.exists(here("ProcessedData", "merged", "merged_dispersal.csv"))) return(here())
   if (file.exists("ProcessedData/merged/merged_dispersal.csv")) return(".")
   if (file.exists("../ProcessedData/merged/merged_dispersal.csv")) return("..")
   if (file.exists("merged/merged_dispersal.csv") && basename(getwd()) == "ProcessedData") return("..")
@@ -28,7 +31,7 @@ setwd(proj_root)
 run <- function(script) {
   message("\n>>> Running ", script, " ...")
   tryCatch({
-    source(file.path("Code", script), local = new.env())
+    source(here("Code", script), local = new.env())
     message("    OK")
   }, error = function(e) {
     message("    FAILED: ", e$message)
@@ -48,7 +51,7 @@ run("cleanup_figures.R")
 # Render report
 if (requireNamespace("rmarkdown", quietly = TRUE)) {
   message("\n>>> Rendering report ...")
-  rmarkdown::render("reports/Report.Rmd", output_dir = "reports", quiet = TRUE)
+  rmarkdown::render(here("reports", "Report.Rmd"), output_dir = here("reports"), quiet = TRUE)
   message("    Report saved to reports/Report.html")
 } else {
   message("\n(Install rmarkdown to auto-render report: install.packages('rmarkdown')")
