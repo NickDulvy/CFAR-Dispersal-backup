@@ -10,7 +10,7 @@ Patterns and correlates of dispersal in chondrichthyans (sharks and rays), with 
 
 - **Outcome:** Mean dispersal distance (km), log-transformed for modelling
 - **Correlates:**
-  - **Ecology** — Habitat (DemersPelag, PrimaryHabitat, Habitat), body size (Length, MaxLinearDimension_cm, BodySizeClass), depth range (DepthMin/Max), endemism, ecomorphotype
+  - **Ecology** — Habitat (PrimaryHabitat, Habitat), body size (Length, MaxLinearDimension_cm, BodySizeClass), depth range (DepthMin/Max), endemism, ecomorphotype
   - **Methodology** — Tag type (mark-recapture, passive, satellite), included to control confounding
   - **Conservation** — CFAR index, IUCN status
 
@@ -34,15 +34,15 @@ Import (01, 02, 02b)  →  Merge (03)  →  EDA (04)  →  Models (05)  →  Rep
 
 | Script | Data | Purpose |
 |--------|------|---------|
-| `02_import_sharkray_mpa.R` | SharkRay-MPA (dispersal, IUCN status, range area) | Dispersal estimates and IUCN metadata |
+| `02_import_sharkray_mpa.R` | SharkRay-MPA (DispersalKernel_Properties.csv) | Fitted dispersal (mean, sd, Num_tags) |
 | `02b_import_cfar.R` | shark-CFAR-journey (`CFARdata_240822.csv`) | CFAR conservation index |
 | `01_import_habitat.R` | Google Sheet or archived CSV | Optional; PrimaryHabitat, Habitat, DepthMin/Max, Endemic, MaxLinearDimension, BodySizeClass, Ecomorphotype |
 
-Dispersal comes from fitted kernels (DispersalKernel_Properties) and web estimates (IUCNFishbaseWebDispersal). CFAR and habitat extend the merge; habitat is optional.
+Dispersal comes from fitted kernels (DispersalKernel_Properties). CFAR and habitat extend the merge; habitat is optional.
 
 ### 2. Merge (03)
 
-- Joins dispersal, CFAR, IUCN area, and habitat (if present)
+- Joins dispersal kernel, CFAR, and habitat (if present)
 - **Retains complete cases with CFAR only** — species with non-missing CFAR (~457 species)
 - One row per species (`distinct(ScientificName)`)
 
@@ -53,7 +53,7 @@ This defines the analysis universe: species with CFAR values and dispersal/IUCN 
 Exploratory analysis to:
 
 - **Audit data** — Missingness, coverage, range checks
-- **Describe distributions** — Dispersal by habitat (DemersPelag, PrimaryHabitat, Habitat, BodySizeClass, EcomorphotypeLevel1), IUCN, tag method
+  - **Describe distributions** — Dispersal by habitat (PrimaryHabitat, Habitat, BodySizeClass, EcomorphotypeLevel1), IUCN, tag method
 - **Composition tables** — Habitat, depth (DepthMin/Max), endemism (from 01 import)
 - **Screen correlates** — Bivariate plots (dispersal vs length, area, CFAR, MaxLinearDimension, depth)
 - **Assess method confounding** — Does ecology differ by tag type?
@@ -71,7 +71,7 @@ Quantifies associations with **log(dispersal + 1)** while:
 
 **Model sequence:**
 
-- **m1 (full):** log_Length + DemersPelag + primary_method + (1|family)
+  - **m1 (full):** log_Length + PrimaryHabitat + primary_method + (1|family)
 - **m2 (minimal):** log_Length + primary_method + (1|family)
 - **m3:** m1 + scale(CFAR)
 - **m4:** m1 + habitat (BodySizeClass or MaxLinearDimension)
@@ -80,10 +80,10 @@ VIF checks and diagnostic plots (residuals, Q-Q, actual vs predicted, coefficien
 
 ### 5. Report
 
-`reports/Report.Rmd` embeds all figures in order with explanatory text. Render to HTML (from project root):
+`reports/Report.Rmd` embeds all figures in order with explanatory text. Render to HTML (from project root); output goes to `reports/Report.html`:
 
 ```r
-rmarkdown::render("reports/Report.Rmd")
+rmarkdown::render("reports/Report.Rmd", output_dir = "reports")
 ```
 
 ---

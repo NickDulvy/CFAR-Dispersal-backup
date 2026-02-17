@@ -43,7 +43,9 @@ message("=== 1) DATA AUDIT ===")
 # 1.1 Units of observation
 n_row <- nrow(dat_raw)
 n_unique <- n_distinct(dat_raw$ScientificName)
-dup <- dat_raw %>% add_count(ScientificName) %>% filter(n > 1)
+dup <- dat_raw %>%
+  add_count(ScientificName) %>%
+  filter(n > 1)
 if (nrow(dup) > 0) {
   message("WARNING: ", nrow(dup), " duplicate ScientificName rows - keeping first per species")
   dat_raw <- dat_raw %>% distinct(ScientificName, .keep_all = TRUE)
@@ -64,7 +66,7 @@ message("Missingness report saved to ProcessedData/analytical/01_missingness_rep
 # 1.3 Coverage map
 dat_raw <- dat_raw %>%
   mutate(
-    has_any_tag = !is.na(MarkRecapt_tags) | !is.na(passive_tags) | !is.na(satellite_tags) |
+    has_any_tag = !is.na(tag_type) | !is.na(Num_tags) | !is.na(MarkRecapt_tags) | !is.na(passive_tags) | !is.na(satellite_tags) |
       !is.na(MarkRecapt_mean) | !is.na(passive_mean) | !is.na(satellite_mean),
     has_dispersal = !is.na(dispersal_mean),
     has_life_history = !is.na(Length) | !is.na(LongevityWild),
@@ -108,20 +110,19 @@ message("=== 2) VARIABLE ENGINEERING ===")
 
 dat <- dat_raw %>%
   mutate(
-    # Standardize DemersPelag
-    DemersPelag = str_trim(as.character(DemersPelag)),
-    DemersPelag = if_else(DemersPelag == "" | DemersPelag == "NA", NA_character_, DemersPelag),
-    # Ordered Resilience (Very low ... Very high)
+    PrimaryHabitat = str_trim(as.character(PrimaryHabitat)),
+    PrimaryHabitat = if_else(PrimaryHabitat == "" | PrimaryHabitat == "NA", NA_character_, PrimaryHabitat),
+    Habitat = str_trim(as.character(Habitat)),
+    Habitat = if_else(Habitat == "" | Habitat == "NA", NA_character_, Habitat),
     Resilience = factor(Resilience,
       levels = c("Very low", "Low", "Medium", "High", "Very high"),
       ordered = TRUE, exclude = NULL
     ),
-    # Ordered IUCN (DD separate; threatened = VU/EN/CR)
     code = factor(code, levels = c("LC", "NT", "VU", "EN", "CR", "DD", "NE"), exclude = NULL),
-    # Method indicators
-    has_markrecapt = !is.na(MarkRecapt_tags) | !is.na(MarkRecapt_mean),
-    has_passive = !is.na(passive_tags) | !is.na(passive_mean),
-    has_satellite = !is.na(satellite_tags) | !is.na(satellite_mean),
+    # Method indicators: from tag_type (kernel) or MarkRecapt/passive/satellite columns
+    has_markrecapt = coalesce(tag_type == "mark_recap", FALSE) | !is.na(MarkRecapt_tags) | !is.na(MarkRecapt_mean),
+    has_passive = coalesce(tag_type == "passive", FALSE) | !is.na(passive_tags) | !is.na(passive_mean),
+    has_satellite = coalesce(tag_type == "satellite", FALSE) | !is.na(satellite_tags) | !is.na(satellite_mean),
     n_methods_used = has_markrecapt + has_passive + has_satellite
   ) %>%
   mutate(
@@ -135,7 +136,8 @@ dat <- dat_raw %>%
       has_passive ~ "passive",
       TRUE ~ NA_character_
     ),
-    total_tags_est = coalesce(Num_tags,
+    total_tags_est = coalesce(
+      Num_tags,
       as.integer(rowSums(cbind(
         coalesce(MarkRecapt_tags, 0), coalesce(passive_tags, 0), coalesce(satellite_tags, 0)
       ), na.rm = TRUE))
@@ -144,27 +146,56 @@ dat <- dat_raw %>%
   mutate(
     log_dispersal_mean = if_else(dispersal_mean > 0, log(dispersal_mean + 1), NA_real_),
     log_Length = if_else(Length > 0, log(Length), NA_real_),
-    log_area = if_else(area > 0, log(area), NA_real_),
+    # Canonical area: area_km2 from habitat, else area_sqkm, else area
+    area_km2 = coalesce(
+      if ("area_km2" %in% names(.)) suppressWarnings(as.numeric(as.character(area_km2))) else NA_real_,
+      if ("area_sqkm" %in% names(.)) suppressWarnings(as.numeric(as.character(area_sqkm))) else NA_real_,
+      if ("area" %in% names(.)) as.numeric(area) else NA_real_
+    ),
+    log_area = if_else(!is.na(area_km2) & area_km2 > 0, log(area_km2 + 1), NA_real_),
     cv_dispersal = if_else(dispersal_mean > 0 & dispersal_sd >= 0,
       dispersal_sd / dispersal_mean, NA_real_
     )
+  ) %>%
+  mutate(
+    # MaxLinearDimension_cm from habitat sheet = canonical body size; coerce to numeric
+    MaxLinearDimension_cm = if ("MaxLinearDimension_cm" %in% names(.)) as.numeric(as.character(MaxLinearDimension_cm)) else NA_real_,
+    log_MaxLinearDimension = if_else(!is.na(MaxLinearDimension_cm) & MaxLinearDimension_cm > 0, log(MaxLinearDimension_cm + 1), NA_real_)
+  ) %>%
+  mutate(
+    # Parse DepthMax_m_text and DepthMin_m_text to numeric (e.g. "200-500" -> 500, "1000" -> 1000)
+    DepthMax_m_num = if ("DepthMax_m_text" %in% names(.)) {
+      suppressWarnings({
+        nums <- stringr::str_extract_all(as.character(DepthMax_m_text), "[0-9]+")
+        vapply(nums, function(x) if (length(x) > 0) max(as.numeric(x), na.rm = TRUE) else NA_real_, numeric(1))
+      })
+    } else NA_real_,
+    DepthMin_m_num = if ("DepthMin_m_text" %in% names(.)) {
+      suppressWarnings({
+        nums <- stringr::str_extract_all(as.character(DepthMin_m_text), "[0-9]+")
+        vapply(nums, function(x) if (length(x) > 0) min(as.numeric(x), na.rm = TRUE) else NA_real_, numeric(1))
+      })
+    } else NA_real_,
+    # MedianDepth = DepthMax - DepthMin (from DepthMax_m_text, DepthMin_m_text)
+    MedianDepth = if_else(!is.na(DepthMax_m_num) & !is.na(DepthMin_m_num), DepthMax_m_num - DepthMin_m_num, NA_real_)
   )
 
 # ---- 3) COMPOSITION SUMMARIES ----
 message("=== 3) DESCRIPTIVE SUMMARIES ===")
 
-comp_order <- dat %>% count(order_name, sort = TRUE) %>% head(15)
-comp_family <- dat %>% count(family_nam, sort = TRUE) %>% head(15)
-comp_demers <- dat %>% count(DemersPelag, sort = TRUE)
+comp_order <- dat %>%
+  count(order_name, sort = TRUE) %>%
+  head(15)
+comp_family <- dat %>%
+  count(family_nam, sort = TRUE) %>%
+  head(15)
+comp_primary_hab <- dat %>% count(PrimaryHabitat, sort = TRUE)
 comp_resil <- dat %>% count(Resilience, sort = TRUE)
 comp_iucn <- dat %>% count(code, sort = TRUE)
 write_csv(comp_order, "ProcessedData/analytical/03_composition_order.csv")
-write_csv(comp_demers, "ProcessedData/analytical/04_composition_demerspelag.csv")
+write_csv(comp_primary_hab, "ProcessedData/analytical/04_composition_primary_habitat.csv")
 write_csv(comp_iucn, "ProcessedData/analytical/05_composition_iucn.csv")
-# Habitat vars from 01 import (PrimaryHabitat, BodySizeClass, EcomorphotypeLevel1)
-if ("PrimaryHabitat" %in% names(dat)) {
-  write_csv(dat %>% count(PrimaryHabitat, sort = TRUE), "ProcessedData/analytical/05a_composition_primary_habitat.csv")
-}
+# Habitat vars from 01 import (BodySizeClass, EcomorphotypeLevel1); PrimaryHabitat in 04
 if ("BodySizeClass" %in% names(dat)) {
   write_csv(dat %>% count(BodySizeClass, sort = TRUE), "ProcessedData/analytical/05b_composition_body_size.csv")
 }
@@ -180,9 +211,12 @@ if ("Endemic_lessthan149246" %in% names(dat)) {
 # Depth summary (numeric or categorical)
 if ("DepthMin_m_num" %in% names(dat)) {
   if (is.numeric(dat$DepthMin_m_num)) {
-    d_min <- dat %>% filter(!is.na(DepthMin_m_num)) %>%
-      mutate(depth_min_bin = cut(DepthMin_m_num, breaks = c(-Inf, 50, 200, 500, 1000, Inf),
-        labels = c("<50m", "50-200m", "200-500m", "500-1000m", ">1000m"))) %>%
+    d_min <- dat %>%
+      filter(!is.na(DepthMin_m_num)) %>%
+      mutate(depth_min_bin = cut(DepthMin_m_num,
+        breaks = c(-Inf, 50, 200, 500, 1000, Inf),
+        labels = c("<50m", "50-200m", "200-500m", "500-1000m", ">1000m")
+      )) %>%
       count(depth_min_bin, sort = TRUE)
     write_csv(d_min, "ProcessedData/analytical/05f_composition_depth_min.csv")
   } else {
@@ -191,9 +225,12 @@ if ("DepthMin_m_num" %in% names(dat)) {
 }
 if ("DepthMax_m_num" %in% names(dat)) {
   if (is.numeric(dat$DepthMax_m_num)) {
-    d_max <- dat %>% filter(!is.na(DepthMax_m_num)) %>%
-      mutate(depth_max_bin = cut(DepthMax_m_num, breaks = c(-Inf, 200, 500, 1000, 2000, Inf),
-        labels = c("<200m", "200-500m", "500-1000m", "1000-2000m", ">2000m"))) %>%
+    d_max <- dat %>%
+      filter(!is.na(DepthMax_m_num)) %>%
+      mutate(depth_max_bin = cut(DepthMax_m_num,
+        breaks = c(-Inf, 200, 500, 1000, 2000, Inf),
+        labels = c("<200m", "200-500m", "500-1000m", "1000-2000m", ">2000m")
+      )) %>%
       count(depth_max_bin, sort = TRUE)
     write_csv(d_max, "ProcessedData/analytical/05g_composition_depth_max.csv")
   } else {
@@ -202,13 +239,19 @@ if ("DepthMax_m_num" %in% names(dat)) {
 }
 
 # 3.2 Data availability bias
-bias_cols <- c("Length", "LongevityWild", "DemersPelag", "code")
+bias_cols <- c("Length", "LongevityWild", "PrimaryHabitat", "Habitat", "code")
 if ("CFAR" %in% names(dat)) bias_cols <- c(bias_cols, "CFAR")
-habitat_vars <- c("PrimaryHabitat", "Habitat", "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246",
-  "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1")
+habitat_vars <- c(
+  "PrimaryHabitat", "Habitat", "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246",
+  "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1"
+)
 bias_cols <- c(bias_cols, intersect(habitat_vars, names(dat)))
-bias_with <- dat %>% filter(has_dispersal) %>% select(any_of(bias_cols))
-bias_without <- dat %>% filter(!has_dispersal) %>% select(any_of(bias_cols))
+bias_with <- dat %>%
+  filter(has_dispersal) %>%
+  select(any_of(bias_cols))
+bias_without <- dat %>%
+  filter(!has_dispersal) %>%
+  select(any_of(bias_cols))
 bias_summary <- bind_rows(
   bias_with %>% summarise(across(where(is.numeric), ~ mean(.x, na.rm = TRUE))) %>%
     mutate(group = "with_dispersal"),
@@ -226,7 +269,8 @@ method_freq <- dat %>%
     mark_recap = sum(has_markrecapt, na.rm = TRUE),
     passive = sum(has_passive, na.rm = TRUE),
     satellite = sum(has_satellite, na.rm = TRUE)
-  ) %>% pivot_longer(everything(), names_to = "method", values_to = "n_species")
+  ) %>%
+  pivot_longer(everything(), names_to = "method", values_to = "n_species")
 write_csv(method_freq, "ProcessedData/analytical/07_tag_method_frequency.csv")
 
 # Consistency: tag_type vs method columns
@@ -244,7 +288,9 @@ if (n_inconsistent > 0) message("WARNING: ", n_inconsistent, " species with meth
 
 # Fit summary
 if ("fit" %in% names(dat)) {
-  fit_summary <- dat %>% filter(has_dispersal) %>% count(fit, sort = TRUE)
+  fit_summary <- dat %>%
+    filter(has_dispersal) %>%
+    count(fit, sort = TRUE)
   write_csv(fit_summary, "ProcessedData/analytical/08_fit_summary.csv")
 }
 
@@ -254,16 +300,18 @@ message("=== 5) DISPERSAL DISTRIBUTIONS ===")
 
 dat_disp <- dat %>% filter(has_dispersal)
 
-# 5.1 Univariate
+# 5.1 Univariate (histogram + density/smoother)
 p_disp_raw <- ggplot(dat_disp, aes(dispersal_mean)) +
-  geom_histogram(bins = 30, fill = "steelblue", alpha = 0.8) +
+  geom_histogram(aes(y = after_stat(density)), bins = 30, fill = "steelblue", alpha = 0.8) +
+  geom_density(linewidth = 1, colour = "darkblue", alpha = 0.6) +
   scale_x_log10() +
   theme_minimal() +
   labs(title = "Distribution of dispersal_mean (km)", x = "Mean dispersal (km)")
 ggsave(fig_path(1, "dispersal_histogram"), p_disp_raw, width = 8, height = 5, dpi = 150)
 
 p_disp_log <- ggplot(dat_disp, aes(log_dispersal_mean)) +
-  geom_histogram(bins = 25, fill = "steelblue", alpha = 0.8) +
+  geom_histogram(aes(y = after_stat(density)), bins = 25, fill = "steelblue", alpha = 0.8) +
+  geom_density(linewidth = 1, colour = "darkblue", alpha = 0.6) +
   theme_minimal() +
   labs(title = "Distribution of log(dispersal_mean+1)", x = "log(dispersal_mean + 1)")
 ggsave(fig_path(2, "dispersal_log_histogram"), p_disp_log, width = 8, height = 5, dpi = 150)
@@ -274,20 +322,24 @@ group_dispersal <- function(d, grp) {
   d |>
     dplyr::filter(has_dispersal) |>
     dplyr::group_by(!!rlang::sym(grp)) |>
-    dplyr::summarise(n = dplyr::n(),
-              median = median(dispersal_mean, na.rm = TRUE),
-              q25 = quantile(dispersal_mean, 0.25, na.rm = TRUE),
-              q75 = quantile(dispersal_mean, 0.75, na.rm = TRUE), .groups = "drop")
+    dplyr::summarise(
+      n = dplyr::n(),
+      median = median(dispersal_mean, na.rm = TRUE),
+      q25 = quantile(dispersal_mean, 0.25, na.rm = TRUE),
+      q75 = quantile(dispersal_mean, 0.75, na.rm = TRUE), .groups = "drop"
+    )
 }
 # nolint end
-disp_by_demers <- group_dispersal(dat, "DemersPelag")
+disp_by_primary_hab <- group_dispersal(dat, "PrimaryHabitat")
 disp_by_order <- group_dispersal(dat, "order_name") %>% filter(n >= 3)
 disp_by_code <- group_dispersal(dat, "code")
 disp_by_method <- group_dispersal(dat, "primary_method")
-write_csv(disp_by_demers, "ProcessedData/analytical/09_dispersal_by_demerspelag.csv")
+write_csv(disp_by_primary_hab %>% filter(n >= 3), "ProcessedData/analytical/09_dispersal_by_primary_habitat.csv")
 # Dispersal by habitat vars (from 01 import) when present
-hv_files <- c(PrimaryHabitat = "primary_habitat", BodySizeClass = "body_size_class", EcomorphotypeLevel1 = "ecomorphotype",
-  Habitat = "habitat", Endemic_lessthan149246 = "endemic", DepthMin_m_num = "depth_min", DepthMax_m_num = "depth_max")
+hv_files <- c(
+  PrimaryHabitat = "primary_habitat", BodySizeClass = "body_size_class", EcomorphotypeLevel1 = "ecomorphotype",
+  Habitat = "habitat", Endemic_lessthan149246 = "endemic", DepthMin_m_num = "depth_min", DepthMax_m_num = "depth_max"
+)
 for (hv in names(hv_files)) {
   if (hv %in% names(dat)) {
     dd <- group_dispersal(dat, hv) %>% filter(n >= 3)
@@ -299,13 +351,18 @@ for (hv in names(hv_files)) {
 # CFAR: continuous - create quartiles for group comparison if available
 if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 20) {
   dat_disp <- dat_disp %>% mutate(CFAR_quartile = factor(ntile(CFAR, 4), labels = c("Q1 (low)", "Q2", "Q3", "Q4 (high)")))
-  disp_by_cfar <- dat_disp %>% filter(!is.na(CFAR_quartile)) %>%
+  disp_by_cfar <- dat_disp %>%
+    filter(!is.na(CFAR_quartile)) %>%
     group_by(CFAR_quartile) %>%
     summarise(n = n(), median_disp = median(dispersal_mean), median_CFAR = median(CFAR), .groups = "drop")
   write_csv(disp_by_cfar, "ProcessedData/analytical/09b_dispersal_by_cfar_quartile.csv")
-  p_cfar_q <- ggplot(dat_disp %>% filter(!is.na(CFAR_quartile)),
-    aes(x = CFAR_quartile, y = dispersal_mean, fill = CFAR_quartile)) +
-    geom_boxplot(alpha = 0.7) + scale_y_log10() + theme_minimal() +
+  p_cfar_q <- ggplot(
+    dat_disp %>% filter(!is.na(CFAR_quartile)),
+    aes(x = CFAR_quartile, y = dispersal_mean, fill = CFAR_quartile)
+  ) +
+    geom_boxplot(alpha = 0.7) +
+    scale_y_log10() +
+    theme_minimal() +
     theme(legend.position = "none") +
     labs(title = "Dispersal by CFAR quartile", x = "", y = "Mean dispersal (km)")
   ggsave(fig_path(10, "dispersal_by_cfar_quartile"), p_cfar_q, width = 8, height = 5, dpi = 150)
@@ -314,37 +371,137 @@ write_csv(disp_by_code, "ProcessedData/analytical/10_dispersal_by_iucn.csv")
 write_csv(disp_by_method, "ProcessedData/analytical/11_dispersal_by_method.csv")
 
 # Boxplots
-p_demers <- ggplot(dat_disp, aes(x = reorder(DemersPelag, dispersal_mean, median), y = dispersal_mean, fill = DemersPelag)) +
-  geom_boxplot(alpha = 0.7) + scale_y_log10() + theme_minimal() +
+p_habitat <- ggplot(
+  dat_disp %>% filter(!is.na(Habitat)),
+  aes(x = reorder(Habitat, dispersal_mean, median), y = dispersal_mean, fill = Habitat)
+) +
+  geom_boxplot(alpha = 0.7) +
+  scale_y_log10() +
+  theme_minimal() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "none") +
-  labs(title = "Dispersal by habitat (DemersPelag)", x = "", y = "Mean dispersal (km)")
-ggsave(fig_path(3, "dispersal_by_demerspelag"), p_demers, width = 8, height = 5, dpi = 150)
+  labs(title = "Dispersal by Habitat", x = "", y = "Mean dispersal (km)")
+ggsave(fig_path(2, "dispersal_by_habitat"), p_habitat, width = 8, height = 5, dpi = 150)
+
+p_primary_hab <- ggplot(
+  dat_disp %>% filter(!is.na(PrimaryHabitat)),
+  aes(x = reorder(PrimaryHabitat, dispersal_mean, median), y = dispersal_mean, fill = PrimaryHabitat)
+) +
+  geom_boxplot(alpha = 0.7) +
+  scale_y_log10() +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "none") +
+  labs(title = "Dispersal by PrimaryHabitat", x = "", y = "Mean dispersal (km)")
+ggsave(fig_path(3, "dispersal_by_primary_habitat"), p_primary_hab, width = 8, height = 5, dpi = 150)
 
 # Subset IUCN colours to levels present in data (avoids "No shared levels" scale warning)
 code_levs <- levels(dat_disp$code)
 iucn_sub <- iucn_colours[names(iucn_colours) %in% code_levs]
 p_iucn <- ggplot(dat_disp, aes(x = code, y = dispersal_mean, fill = code)) +
   geom_boxplot(alpha = 0.7, colour = "grey30", linewidth = 0.4) +
-  scale_y_log10() + theme_minimal() +
+  scale_y_log10() +
+  theme_minimal() +
   scale_fill_manual(values = iucn_sub, na.value = "grey85", drop = FALSE) +
   theme(legend.position = "none") +
   labs(title = "Dispersal by IUCN status", x = "", y = "Mean dispersal (km)")
 ggsave(fig_path(4, "dispersal_by_iucn"), p_iucn, width = 8, height = 5, dpi = 150)
 
-p_method <- ggplot(dat_disp %>% filter(!is.na(primary_method)),
-  aes(x = primary_method, y = dispersal_mean, fill = primary_method)) +
-  geom_boxplot(alpha = 0.7) + scale_y_log10() + theme_minimal() +
+p_method <- ggplot(
+  dat_disp %>% filter(!is.na(primary_method)),
+  aes(x = primary_method, y = dispersal_mean, fill = primary_method)
+) +
+  geom_boxplot(alpha = 0.7) +
+  scale_y_log10() +
+  theme_minimal() +
   theme(legend.position = "none") +
   labs(title = "Dispersal by tag method", x = "", y = "Mean dispersal (km)")
 ggsave(fig_path(5, "dispersal_by_method"), p_method, width = 8, height = 5, dpi = 150)
 
+# Dispersal by Subclass (sharks vs rays)
+if ("Subclass" %in% names(dat_disp) && sum(!is.na(dat_disp$Subclass)) >= 2) {
+  disp_by_subclass <- dat_disp %>%
+    filter(!is.na(Subclass)) %>%
+    group_by(Subclass) %>%
+    summarise(n = n(), median_disp = median(dispersal_mean), .groups = "drop")
+  write_csv(disp_by_subclass, "ProcessedData/analytical/09a_dispersal_by_subclass.csv")
+  p_subclass <- ggplot(
+    dat_disp %>% filter(!is.na(Subclass)),
+    aes(x = Subclass, y = dispersal_mean, fill = Subclass)
+  ) +
+    geom_boxplot(alpha = 0.7) +
+    scale_y_log10() +
+    theme_minimal() +
+    theme(legend.position = "none") +
+    labs(title = "Dispersal: sharks vs rays", x = "", y = "Mean dispersal (km)")
+  ggsave(fig_path(5, "dispersal_by_subclass"), p_subclass, width = 8, height = 5, dpi = 150)
+}
+
+# 5.3 Bivariate plots of dispersal metrics (mean, sd, shape, scale) + correlation heatmap
+disp_metrics <- c("dispersal_mean", "dispersal_sd", "shape", "scale")
+disp_metrics_avail <- disp_metrics[disp_metrics %in% names(dat_disp)]
+disp_metrics_numeric <- disp_metrics_avail[
+  sapply(disp_metrics_avail, function(c) is.numeric(dat_disp[[c]]) && sum(!is.na(dat_disp[[c]])) >= 5)
+]
+if (length(disp_metrics_numeric) >= 2) {
+  disp_biv <- dat_disp %>%
+    select(any_of(disp_metrics_numeric)) %>%
+    na.omit()
+  if (nrow(disp_biv) >= 5) {
+    # Pairwise scatter plots (mean vs sd, mean vs shape, mean vs scale, sd vs shape, etc.)
+    pairs_list <- list()
+    idx <- 0
+    for (i in seq_along(disp_metrics_numeric)) {
+      for (j in seq_along(disp_metrics_numeric)) {
+        if (i < j) {
+          idx <- idx + 1
+          xvar <- disp_metrics_numeric[i]
+          yvar <- disp_metrics_numeric[j]
+          df_plot <- dat_disp %>% filter(.data[[xvar]] > 0, .data[[yvar]] > 0)
+          p_biv <- ggplot(df_plot, aes(x = .data[[xvar]], y = .data[[yvar]])) +
+            geom_point(alpha = 0.7, colour = "steelblue") +
+            geom_smooth(method = "lm", se = TRUE, colour = "darkblue", linewidth = 0.8) +
+            scale_x_log10() +
+            scale_y_log10() +
+            theme_minimal() +
+            labs(title = paste(yvar, "vs", xvar), x = xvar, y = yvar)
+          ggsave(fig_path(18 + idx, paste0("dispersal_biv_", xvar, "_", yvar)),
+            p_biv,
+            width = 7, height = 6, dpi = 150
+          )
+        }
+      }
+    }
+    # Correlation heatmap of dispersal metrics
+    cor_disp <- cor(disp_biv, use = "pairwise.complete.obs")
+    cor_disp_long <- as.data.frame.table(cor_disp) %>%
+      as_tibble() %>%
+      rename(var1 = Var1, var2 = Var2, r = Freq) %>%
+      mutate(r = round(r, 2))
+    p_disp_cor <- ggplot(cor_disp_long, aes(var1, var2, fill = r)) +
+      geom_tile() +
+      geom_text(aes(label = r), size = 4) +
+      scale_fill_gradient2(low = "steelblue", mid = "white", high = "coral2", midpoint = 0, limits = c(-1, 1)) +
+      theme_minimal() +
+      theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "right") +
+      labs(title = "Correlation of dispersal metrics (mean, sd, shape, scale)", x = "", y = "", fill = "r")
+    ggsave(fig_path(25, "dispersal_metrics_correlation"), p_disp_cor, width = 8, height = 6, dpi = 150)
+    write_csv(cor_disp_long, "ProcessedData/analytical/14c_dispersal_metrics_correlation.csv")
+    message("Dispersal metrics bivariate plots and correlation heatmap saved")
+  }
+}
+
 # Top/bottom species
-habitat_cols <- c("PrimaryHabitat", "Habitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm",
-  "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246")
-top_disp <- dat_disp %>% arrange(desc(dispersal_mean)) %>% head(10) %>%
-  select(ScientificName, dispersal_mean, dispersal_sd, DemersPelag, code, any_of("CFAR"), any_of(habitat_cols))
-bot_disp <- dat_disp %>% arrange(dispersal_mean) %>% head(10) %>%
-  select(ScientificName, dispersal_mean, dispersal_sd, DemersPelag, code, any_of("CFAR"), any_of(habitat_cols))
+habitat_cols <- c(
+  "PrimaryHabitat", "Habitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm",
+  "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246"
+)
+top_disp <- dat_disp %>%
+  arrange(desc(dispersal_mean)) %>%
+  head(10) %>%
+  select(ScientificName, dispersal_mean, dispersal_sd, PrimaryHabitat, Habitat, code, any_of("CFAR"), any_of(habitat_cols))
+bot_disp <- dat_disp %>%
+  arrange(dispersal_mean) %>%
+  head(10) %>%
+  select(ScientificName, dispersal_mean, dispersal_sd, PrimaryHabitat, Habitat, code, any_of("CFAR"), any_of(habitat_cols))
 write_csv(top_disp, "ProcessedData/analytical/12_top10_dispersal.csv")
 write_csv(bot_disp, "ProcessedData/analytical/13_bottom10_dispersal.csv")
 
@@ -352,54 +509,81 @@ write_csv(bot_disp, "ProcessedData/analytical/13_bottom10_dispersal.csv")
 # FOCUS: Which variables correlate with dispersal? Size, area, CFAR
 message("=== 6) ECOLOGICAL CORRELATES ===")
 
-# 6.1 Bivariate screening
-p_len <- ggplot(dat_disp, aes(x = log_Length, y = log_dispersal_mean, color = DemersPelag)) +
-  geom_point(alpha = 0.6) + geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
-  theme_minimal() + labs(title = "log(dispersal) vs log(Length)", x = "log(Length)", y = "log(dispersal+1)")
+# 6.1 Bivariate screening — MaxLinearDimension_cm from habitat sheet = canonical body size
+body_size_var <- "log_MaxLinearDimension"
+body_size_label <- "log(MaxLinearDimension_cm+1)"
+n_body <- sum(!is.na(dat_disp$log_MaxLinearDimension) & !is.na(dat_disp$log_dispersal_mean))
+if (n_body < 3 && sum(!is.na(dat_disp$log_Length) & !is.na(dat_disp$log_dispersal_mean)) >= 3) {
+  body_size_var <- "log_Length"
+  body_size_label <- "log(Length)"
+  n_body <- sum(!is.na(dat_disp$log_Length) & !is.na(dat_disp$log_dispersal_mean))
+}
+p_len <- ggplot(dat_disp, aes(x = .data[[body_size_var]], y = log_dispersal_mean, color = PrimaryHabitat)) +
+  geom_point(alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
+  theme_minimal() +
+  labs(title = paste0("log(dispersal) vs ", body_size_label), x = body_size_label, y = "log(dispersal+1)")
 ggsave(fig_path(6, "dispersal_vs_length"), p_len, width = 8, height = 5, dpi = 150)
 
-if ("area" %in% names(dat_disp) && sum(!is.na(dat_disp$area)) > 10) {
-  p_area <- ggplot(dat_disp, aes(x = log_area, y = log_dispersal_mean, color = DemersPelag)) +
-    geom_point(alpha = 0.6) + theme_minimal() +
-    labs(title = "log(dispersal) vs log(area)", x = "log(area)", y = "log(dispersal+1)")
+if ("area_km2" %in% names(dat_disp) && sum(!is.na(dat_disp$area_km2) & dat_disp$area_km2 > 0) >= 3) {
+  p_area <- ggplot(dat_disp %>% filter(!is.na(log_area)),
+    aes(x = log_area, y = log_dispersal_mean, color = PrimaryHabitat)) +
+    geom_point(alpha = 0.6) +
+    geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
+    theme_minimal() +
+    labs(title = "log(dispersal) vs log(IUCN range area)", x = "log(IUCN range area)", y = "log(dispersal+1)")
   ggsave(fig_path(8, "dispersal_vs_area"), p_area, width = 8, height = 5, dpi = 150)
 }
 
 # Dispersal vs CFAR (bivariate)
 if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) {
-  p_cfar_biv <- ggplot(dat_disp, aes(x = CFAR, y = log_dispersal_mean, color = DemersPelag)) +
-    geom_point(alpha = 0.6) + geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
-    theme_minimal() + labs(title = "log(dispersal) vs CFAR", x = "CFAR", y = "log(dispersal+1)")
+  p_cfar_biv <- ggplot(dat_disp, aes(x = CFAR, y = log_dispersal_mean, color = PrimaryHabitat)) +
+    geom_point(alpha = 0.6) +
+    geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
+    theme_minimal() +
+    labs(title = "log(dispersal) vs CFAR", x = "CFAR", y = "log(dispersal+1)")
   ggsave(fig_path(11, "dispersal_vs_cfar_bivariate"), p_cfar_biv, width = 8, height = 5, dpi = 150)
 }
 
 # Dispersal vs MaxLinearDimension_cm (ecological bivariate)
-if ("MaxLinearDimension_cm" %in% names(dat_disp) && sum(!is.na(dat_disp$MaxLinearDimension_cm)) >= 10 &&
-    is.numeric(dat_disp$MaxLinearDimension_cm)) {
-  p_mld <- ggplot(dat_disp, aes(x = log(MaxLinearDimension_cm + 1), y = log_dispersal_mean, color = DemersPelag)) +
-    geom_point(alpha = 0.6) + geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
-    theme_minimal() + labs(title = "log(dispersal) vs log(MaxLinearDimension_cm+1)",
-      x = "log(MaxLinearDimension_cm + 1)", y = "log(dispersal+1)")
+if ("MaxLinearDimension_cm" %in% names(dat_disp) && sum(!is.na(dat_disp$MaxLinearDimension_cm) & dat_disp$MaxLinearDimension_cm > 0) >= 3 &&
+  is.numeric(dat_disp$MaxLinearDimension_cm)) {
+  p_mld <- ggplot(dat_disp %>% filter(!is.na(MaxLinearDimension_cm), MaxLinearDimension_cm > 0),
+    aes(x = log(MaxLinearDimension_cm + 1), y = log_dispersal_mean, color = PrimaryHabitat)) +
+    geom_point(alpha = 0.6) +
+    geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
+    theme_minimal() +
+    labs(
+      title = "log(dispersal) vs log(MaxLinearDimension_cm+1)",
+      x = "log(MaxLinearDimension_cm + 1)", y = "log(dispersal+1)"
+    )
   ggsave(fig_path(13, "dispersal_vs_max_linear_dimension"), p_mld, width = 8, height = 5, dpi = 150)
 }
 
-# Dispersal vs depth (when numeric)
+# Dispersal vs depth (when numeric; DepthMax_m_num parsed from DepthMax_m_text)
 if ("DepthMax_m_num" %in% names(dat_disp) && is.numeric(dat_disp$DepthMax_m_num) &&
-    sum(!is.na(dat_disp$DepthMax_m_num)) >= 10) {
-  p_depth <- ggplot(dat_disp, aes(x = log(DepthMax_m_num + 1), y = log_dispersal_mean, color = DemersPelag)) +
-    geom_point(alpha = 0.6) + geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
-    theme_minimal() + labs(title = "log(dispersal) vs log(DepthMax_m+1)",
-      x = "log(DepthMax_m + 1)", y = "log(dispersal+1)")
+  sum(!is.na(dat_disp$DepthMax_m_num) & dat_disp$DepthMax_m_num > 0) >= 3) {
+  p_depth <- ggplot(dat_disp %>% filter(!is.na(DepthMax_m_num), DepthMax_m_num > 0),
+    aes(x = log(DepthMax_m_num + 1), y = log_dispersal_mean, color = PrimaryHabitat)) +
+    geom_point(alpha = 0.6) +
+    geom_smooth(method = "lm", se = FALSE, linewidth = 0.5) +
+    theme_minimal() +
+    labs(
+      title = "log(dispersal) vs log(DepthMax_m+1)",
+      x = "log(DepthMax_m + 1)", y = "log(dispersal+1)"
+    )
   ggsave(fig_path(14, "dispersal_vs_depth_max"), p_depth, width = 8, height = 5, dpi = 150)
 }
 
 # 6.2 Cross-correlation of numeric predictors (screens multicollinearity for modelling)
-# Explicitly exclude Vulnerability (from IUCNFishbaseWebDispersal); include ecological vars when available
+# Explicitly exclude Vulnerability; include ecological vars when available
 cor_vars <- c("log_Length", "log_dispersal_mean")
-if ("log_area" %in% names(dat_disp) && sum(!is.na(dat_disp$log_area)) >= 10) cor_vars <- c(cor_vars, "log_area")
+if ("log_area" %in% names(dat_disp) && sum(!is.na(dat_disp$log_area)) >= 3) cor_vars <- c(cor_vars, "log_area")
 if ("CFAR" %in% names(dat_disp) && sum(!is.na(dat_disp$CFAR)) >= 15) cor_vars <- c(cor_vars, "CFAR")
 if ("MaxLinearDimension_cm" %in% names(dat_disp) && is.numeric(dat_disp$MaxLinearDimension_cm) &&
-    sum(!is.na(dat_disp$MaxLinearDimension_cm)) >= 10) cor_vars <- c(cor_vars, "MaxLinearDimension_cm")
+  sum(!is.na(dat_disp$MaxLinearDimension_cm)) >= 10) {
+  cor_vars <- c(cor_vars, "MaxLinearDimension_cm")
+}
 if ("DepthMin_m_num" %in% names(dat_disp) && sum(!is.na(dat_disp$DepthMin_m_num)) >= 10) {
   cor_vars <- c(cor_vars, "DepthMin_num")
 }
@@ -415,10 +599,13 @@ if ("DepthMin_m_num" %in% names(cor_df) && "DepthMin_num" %in% cor_vars) {
 if ("DepthMax_m_num" %in% names(cor_df) && "DepthMax_num" %in% cor_vars) {
   cor_df <- cor_df %>% mutate(DepthMax_num = as.numeric(DepthMax_m_num))
 }
-cor_df <- cor_df %>% select(any_of(cor_vars)) %>% na.omit()
+cor_df <- cor_df %>%
+  select(any_of(cor_vars)) %>%
+  na.omit()
 # Drop zero-variance columns (e.g. constant depth flags) to avoid NA in cor()
 cor_sds <- cor_df %>% summarise(across(everything(), ~ sd(.x, na.rm = TRUE)))
-cor_vars_valid <- names(cor_sds)[as.vector(cor_sds > 0)]
+cor_vars_valid <- names(cor_sds)[which(as.vector(cor_sds > 0))]
+cor_vars_valid <- cor_vars_valid[!is.na(cor_vars_valid)]
 cor_df <- cor_df %>% select(any_of(cor_vars_valid))
 if (nrow(cor_df) >= 10 && ncol(cor_df) >= 2) {
   cor_mat <- cor(cor_df)
@@ -441,12 +628,15 @@ if (nrow(cor_df) >= 10 && ncol(cor_df) >= 2) {
 }
 
 # 6.3 Method confounding
-method_eco <- dat_disp %>% filter(!is.na(primary_method)) %>%
+method_eco <- dat_disp %>%
+  filter(!is.na(primary_method)) %>%
   group_by(primary_method) %>%
-  summarise(n = n(), mean_Length = mean(Length, na.rm = TRUE),
-            n_demersal = sum(DemersPelag == "demersal", na.rm = TRUE),
-            mean_CFAR = if ("CFAR" %in% names(dat_disp)) mean(CFAR, na.rm = TRUE) else NA_real_,
-            .groups = "drop")
+  summarise(
+    n = n(), mean_Length = mean(Length, na.rm = TRUE),
+    n_primary_hab = sum(!is.na(PrimaryHabitat)),
+    mean_CFAR = if ("CFAR" %in% names(dat_disp)) mean(CFAR, na.rm = TRUE) else NA_real_,
+    .groups = "drop"
+  )
 write_csv(method_eco, "ProcessedData/analytical/14_method_ecology_summary.csv")
 
 # ---- 7) EXPLORATORY MODELS ----
@@ -454,9 +644,9 @@ write_csv(method_eco, "ProcessedData/analytical/14_method_ecology_summary.csv")
 message("=== 7) EXPLORATORY MODELS ===")
 if (requireNamespace("lme4", quietly = TRUE)) {
   dat_mod <- dat_disp %>%
-    filter(!is.na(log_dispersal_mean) & !is.na(log_Length) & !is.na(DemersPelag) & !is.na(primary_method))
+    filter(!is.na(log_dispersal_mean) & !is.na(log_Length) & !is.na(PrimaryHabitat) & !is.na(primary_method))
   if (nrow(dat_mod) >= 20) {
-    m1 <- lme4::lmer(log_dispersal_mean ~ log_Length + DemersPelag + primary_method +
+    m1 <- lme4::lmer(log_dispersal_mean ~ log_Length + PrimaryHabitat + primary_method +
       (1 | family_nam), data = dat_mod, REML = TRUE)
     capture.output(summary(m1), file = "ProcessedData/analytical/15_exploratory_model_summary.txt")
     message("Exploratory model saved to ProcessedData/analytical/15_exploratory_model_summary.txt")
@@ -474,24 +664,38 @@ threat_compare <- dat_disp %>%
 write_csv(threat_compare, "ProcessedData/analytical/16_threatened_vs_nonthreatened.csv")
 
 threat_fill <- c("FALSE" = unname(iucn_colours["LC"]), "TRUE" = unname(iucn_colours["CR"]))
-p_threat <- ggplot(dat_disp %>% filter(!is.na(iucn_threatened)),
-  aes(x = factor(iucn_threatened, labels = c("Non-threatened", "Threatened")),
-      y = dispersal_mean, fill = factor(iucn_threatened, levels = c(FALSE, TRUE), labels = c("FALSE", "TRUE")))) +
-  geom_boxplot(alpha = 0.7) + scale_y_log10() + theme_minimal() +
+p_threat <- ggplot(
+  dat_disp %>% filter(!is.na(iucn_threatened)),
+  aes(
+    x = factor(iucn_threatened, labels = c("Non-threatened", "Threatened")),
+    y = dispersal_mean, fill = factor(iucn_threatened, levels = c(FALSE, TRUE), labels = c("FALSE", "TRUE"))
+  )
+) +
+  geom_boxplot(alpha = 0.7) +
+  scale_y_log10() +
+  theme_minimal() +
   scale_fill_manual(values = threat_fill, na.value = "grey85") +
   theme(legend.position = "none") +
   labs(title = "Dispersal: threatened vs non-threatened", x = "", y = "Mean dispersal (km)")
 ggsave(fig_path(9, "dispersal_threatened_vs_nonthreatened"), p_threat, width = 7, height = 5, dpi = 150)
 
 # 8.2 DD species profile
-dd_profile <- dat %>% filter(iucn_dd) %>%
+dd_profile <- dat %>%
+  filter(iucn_dd) %>%
   summarise(n = n(), with_dispersal = sum(has_dispersal), with_tags = sum(has_any_tag))
-dd_by_order <- dat %>% filter(iucn_dd) %>% count(order_name, sort = TRUE)
-dd_priority <- dat %>% filter(iucn_dd & !has_dispersal) %>%
+dd_by_order <- dat %>%
+  filter(iucn_dd) %>%
+  count(order_name, sort = TRUE)
+dd_priority <- dat %>%
+  filter(iucn_dd & !has_dispersal) %>%
   filter(Length > 100 | Resilience %in% c("Very low", "Low")) %>%
-  select(ScientificName, Length, Resilience, DemersPelag, any_of("CFAR"),
-         any_of(c("PrimaryHabitat", "Habitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm",
-           "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246")))
+  select(
+    ScientificName, Length, Resilience, PrimaryHabitat, Habitat, any_of("CFAR"),
+    any_of(c(
+      "PrimaryHabitat", "Habitat", "BodySizeClass", "EcomorphotypeLevel1", "MaxLinearDimension_cm",
+      "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246"
+    ))
+  )
 write_csv(dd_profile, "ProcessedData/analytical/17_dd_species_profile.csv")
 write_csv(dd_priority, "ProcessedData/analytical/18_dd_priority_species.csv")
 
@@ -499,43 +703,59 @@ write_csv(dd_priority, "ProcessedData/analytical/18_dd_priority_species.csv")
 message("=== 9) MULTIVARIATE CLUSTERING ===")
 if (nrow(dat_disp) >= 20) {
   clust_df <- dat_disp %>%
-    select(ScientificName, dispersal_mean, Length, area, any_of("CFAR"), DemersPelag, code, primary_method,
-           any_of(c("PrimaryHabitat", "Habitat", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1",
-             "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246"))) %>%
+    select(
+      ScientificName, dispersal_mean, Length, area, any_of("CFAR"), PrimaryHabitat, Habitat, code, primary_method,
+      any_of(c(
+        "PrimaryHabitat", "Habitat", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1",
+        "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246"
+      ))
+    ) %>%
     drop_na(dispersal_mean, Length)
   clust_vars <- c("dispersal_mean", "Length")
-  if (sum(!is.na(clust_df$area)) >= 10) clust_vars <- c(clust_vars, "area")
+  if ("area_km2" %in% names(clust_df) && sum(!is.na(clust_df$area_km2) & clust_df$area_km2 > 0) >= 3) clust_vars <- c(clust_vars, "area_km2")
   if (sum(!is.na(clust_df$CFAR)) >= 15) clust_vars <- c(clust_vars, "CFAR")
   if ("MaxLinearDimension_cm" %in% names(clust_df) && is.numeric(clust_df$MaxLinearDimension_cm) &&
-      sum(!is.na(clust_df$MaxLinearDimension_cm)) >= 10) clust_vars <- c(clust_vars, "MaxLinearDimension_cm")
+    sum(!is.na(clust_df$MaxLinearDimension_cm)) >= 10) {
+    clust_vars <- c(clust_vars, "MaxLinearDimension_cm")
+  }
   if ("DepthMin_m_num" %in% names(clust_df) && is.numeric(clust_df$DepthMin_m_num) &&
-      sum(!is.na(clust_df$DepthMin_m_num)) >= 10) clust_vars <- c(clust_vars, "DepthMin_m_num")
+    sum(!is.na(clust_df$DepthMin_m_num)) >= 10) {
+    clust_vars <- c(clust_vars, "DepthMin_m_num")
+  }
   if ("DepthMax_m_num" %in% names(clust_df) && is.numeric(clust_df$DepthMax_m_num) &&
-      sum(!is.na(clust_df$DepthMax_m_num)) >= 10) clust_vars <- c(clust_vars, "DepthMax_m_num")
+    sum(!is.na(clust_df$DepthMax_m_num)) >= 10) {
+    clust_vars <- c(clust_vars, "DepthMax_m_num")
+  }
   clust_df <- clust_df %>% drop_na(any_of(clust_vars))
   if (nrow(clust_df) >= 15) {
     clust_scaled <- clust_df %>% mutate(across(all_of(clust_vars), ~ scale(.x)[, 1]))
-    clust_mat <- clust_scaled %>% select(all_of(clust_vars)) %>% as.matrix()
+    clust_mat <- clust_scaled %>%
+      select(all_of(clust_vars)) %>%
+      as.matrix()
 
     # 9.1 K-means (k=3)
     km <- kmeans(clust_mat, centers = 3, nstart = 25)
     clust_out <- clust_df %>% mutate(cluster = factor(km$cluster))
     clust_summary <- clust_out %>%
       group_by(cluster) %>%
-      summarise(n = n(), median_disp = median(dispersal_mean),
-                median_length = median(Length, na.rm = TRUE),
-                dominant_demers = names(which.max(table(na.omit(DemersPelag)))),
-                .groups = "drop")
+      summarise(
+        n = n(), median_disp = median(dispersal_mean),
+        median_length = median(Length, na.rm = TRUE),
+        dominant_primary_hab = names(which.max(table(na.omit(PrimaryHabitat)))),
+        .groups = "drop"
+      )
     write_csv(clust_out, "ProcessedData/analytical/20_cluster_membership.csv")
     write_csv(clust_summary, "ProcessedData/analytical/21_cluster_summary.csv")
 
     # 9.2 Cluster ecological profile (composition of habitat vars per cluster)
     clust_profile_list <- list()
-    for (hv in c("PrimaryHabitat", "Habitat", "BodySizeClass", "EcomorphotypeLevel1", "DemersPelag")) {
+    for (hv in c("PrimaryHabitat", "Habitat", "BodySizeClass", "EcomorphotypeLevel1")) {
       if (hv %in% names(clust_out)) {
-        prof <- clust_out %>% filter(!is.na(.data[[hv]])) %>%
+        prof <- clust_out %>%
+          filter(!is.na(.data[[hv]])) %>%
           count(cluster, .data[[hv]], name = "n_species") %>%
-          mutate(variable = hv) %>% rename(category = 2)
+          mutate(variable = hv) %>%
+          rename(category = 2)
         clust_profile_list[[hv]] <- prof
       }
     }
@@ -550,16 +770,20 @@ if (nrow(dat_disp) >= 20) {
     elbow_df <- tibble(k = k_range, tot_withinss = wss)
     write_csv(elbow_df, "ProcessedData/analytical/21c_cluster_elbow.csv")
     p_elbow <- ggplot(elbow_df, aes(x = k, y = tot_withinss)) +
-      geom_line(linewidth = 1) + geom_point(size = 3) +
-      theme_minimal() + labs(title = "Elbow plot: choose k for k-means", x = "Number of clusters (k)", y = "Within-cluster SS")
+      geom_line(linewidth = 1) +
+      geom_point(size = 3) +
+      theme_minimal() +
+      labs(title = "Elbow plot: choose k for k-means", x = "Number of clusters (k)", y = "Within-cluster SS")
     ggsave(fig_path(15, "cluster_elbow"), p_elbow, width = 7, height = 5, dpi = 150)
 
     # 9.4 Hierarchical clustering dendrogram (optional: requires ggdendro)
     hc <- hclust(dist(clust_mat), method = "ward.D2")
     if (requireNamespace("ggdendro", quietly = TRUE)) {
       p_dendro <- ggdendro::ggdendrogram(hc, rotate = FALSE, theme_dendro = FALSE) +
-        theme_minimal() + labs(title = "Hierarchical clustering (Ward.D2) dendrogram",
-          subtitle = paste("Variables:", paste(clust_vars, collapse = ", ")))
+        theme_minimal() + labs(
+          title = "Hierarchical clustering (Ward.D2) dendrogram",
+          subtitle = paste("Variables:", paste(clust_vars, collapse = ", "))
+        )
       ggsave(fig_path(16, "cluster_dendrogram"), p_dendro, width = 10, height = 5, dpi = 150)
     } else {
       dend_path <- fig_path(16, "cluster_dendrogram")
@@ -570,7 +794,9 @@ if (nrow(dat_disp) >= 20) {
 
     # 9.5 Dispersal by cluster boxplot
     p_clust_disp <- ggplot(clust_out, aes(x = cluster, y = dispersal_mean, fill = cluster)) +
-      geom_boxplot(alpha = 0.7) + scale_y_log10() + theme_minimal() +
+      geom_boxplot(alpha = 0.7) +
+      scale_y_log10() +
+      theme_minimal() +
       theme(legend.position = "none") +
       labs(title = "Dispersal by cluster", x = "Cluster", y = "Mean dispersal (km)")
     ggsave(fig_path(17, "dispersal_by_cluster"), p_clust_disp, width = 8, height = 5, dpi = 150)
@@ -582,16 +808,19 @@ if (nrow(dat_disp) >= 20) {
 # ---- 10) DATA DICTIONARY ----
 message("=== 10) DELIVERABLES ===")
 dict <- tibble(
-  variable = c("ScientificName", "DemersPelag", "code", "Length", "LongevityWild",
+  variable = c(
+    "ScientificName", "PrimaryHabitat", "Habitat", "code", "Length", "LongevityWild",
     "Resilience", "area", "CFAR", "dispersal_mean", "dispersal_sd",
     "tag_type", "fit", "Num_tags", "has_markrecapt", "has_passive", "has_satellite",
     "primary_method", "n_methods_used", "cv_dispersal", "log_dispersal_mean",
     "iucn_threatened", "iucn_dd", "has_CFAR",
-    "PrimaryHabitat", "Habitat", "DepthMin_m_num", "DepthMax_m_num", "Endemic_lessthan149246",
-    "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1"),
+    "DepthMin_m_num", "DepthMax_m_num", "MedianDepth", "Endemic_lessthan149246",
+    "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1"
+  ),
   description = c(
     "Species binomial",
-    "Habitat: demersal, pelagic-oceanic, reef-associated, etc.",
+    "Primary habitat (e.g. benthic, pelagic-oceanic, reef-associated)",
+    "Detailed habitat category (01 import)",
     "IUCN Red List code (LC/NT/VU/EN/CR/DD)",
     "Max length (cm)",
     "Longevity in wild (years)",
@@ -613,20 +842,21 @@ dict <- tibble(
     "VU/EN/CR",
     "Data Deficient",
     "Has CFAR value",
-    "Primary habitat (01 import)",
-    "Habitat category (01 import)",
     "Depth min (m)",
     "Depth max (m)",
+    "DepthMax - DepthMin (m)",
     "Endemic flag (01 import)",
     "Max linear dimension cm (01 import)",
     "Body size class (01 import)",
     "Ecomorphotype level 1 (01 import)"
   ),
-  type = c("character", "character", "factor", "numeric", "numeric",
+  type = c(
+    "character", "character", "character", "factor", "numeric", "numeric",
     "ordered", "numeric", "numeric", "numeric", "numeric", "character", "character", "numeric",
     "logical", "logical", "logical", "character", "integer", "numeric", "numeric",
     "logical", "logical", "logical",
-    "character", "character", "numeric", "numeric", "character", "numeric", "character", "character")
+    "numeric", "numeric", "numeric", "character", "numeric", "character", "character"
+  )
 )
 write_csv(dict, "ProcessedData/analytical/00_data_dictionary.csv")
 
@@ -644,7 +874,7 @@ LIMITATIONS (auto-generated from EDA run):
 - Method confounding: satellite vs mark-recapture vs passive may differ systematically by ecology
 - primary_method: inferred when multiple tag types present; may misclassify mixed-method species
 - Missingness: LongevityWild ~89%% missing; Length ~11%%; dispersal ~89%% (shapes model sample size)
-- IUCN: Chondrichthyan_IUCNstatus; may differ temporally from dispersal/tag data
+- IUCN: from habitat (GSTPRLCategory) when available
 - CFAR: from shark-CFAR-journey CFARdata_240822; coverage fixed by complete-case merge
 See reports/ISSUES.md for full details.
 ", n_total, n_with_disp, pct_disp)

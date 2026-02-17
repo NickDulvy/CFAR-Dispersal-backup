@@ -48,16 +48,34 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 log(dispersal + 1) distribution. Closer to normal; suitable for linear mixed-effects models.
 
-## 3. Dispersal by habitat (DemersPelag)
+## 3. Dispersal by Habitat
 
-```{r fig-03, out.width="90%"}
-p <- fig_paths[grepl("dispersal_by_demerspelag", names(fig_paths))][1]
+```{r fig-02b, out.width="90%"}
+p <- fig_paths[grepl("dispersal_by_habitat", names(fig_paths)) & !grepl("primary", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
-Mean dispersal by habitat type. Pelagic-oceanic species typically show higher dispersal than demersal.
+Mean dispersal by detailed habitat category (from habitat sheet).
 
-## 4. Dispersal by IUCN status
+## 4. Dispersal by habitat (PrimaryHabitat)
+
+```{r fig-03, out.width="90%"}
+p <- fig_paths[grepl("dispersal_by_primary_habitat", names(fig_paths))][1]
+if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+```
+
+Mean dispersal by primary habitat type. Pelagic-oceanic species typically show higher dispersal than benthic or reef-associated species.
+
+## 4b. Dispersal: sharks vs rays
+
+```{r fig-subclass, out.width="90%"}
+p <- fig_paths[grepl("dispersal_by_subclass", names(fig_paths))][1]
+if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+```
+
+Dispersal by Subclass (sharks, rays, ghost sharks). Rays do not have CFAR values but are included for dispersal comparison.
+
+## 5. Dispersal by IUCN status
 
 ```{r fig-04, out.width="90%"}
 p <- fig_paths[grepl("dispersal_by_iucn", names(fig_paths))][1]
@@ -66,7 +84,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 Dispersal by IUCN Red List threat category. Colours follow official Red List hex values (LC, NT, VU, EN, CR, DD, NE).
 
-## 5. Dispersal by tag method
+## 6. Dispersal by tag method
 
 ```{r fig-05, out.width="90%"}
 p <- fig_paths[grepl("dispersal_by_method", names(fig_paths))][1]
@@ -75,16 +93,16 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 Dispersal by primary tag methodology (satellite, mark-recapture, passive). Method confounding is controlled in mixed-effects models.
 
-## 6. Dispersal vs length (bivariate)
+## 7. Dispersal vs body size (MaxLinearDimension_cm)
 
 ```{r fig-06, out.width="90%"}
 p <- fig_paths[grepl("dispersal_vs_length", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
-log(dispersal) vs log(Length) by habitat. Larger species tend to disperse farther.
+log(dispersal) vs log(MaxLinearDimension_cm+1) by habitat. Body size from habitat sheet (MaxLinearDimension_cm). Larger species tend to disperse farther.
 
-## 7. Dispersal vs area
+## 8. Dispersal vs area
 
 ```{r fig-08, out.width="90%"}
 p <- fig_paths[grepl("dispersal_vs_area", names(fig_paths))][1]
@@ -93,7 +111,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 log(dispersal) vs log(IUCN range area). Area available when data permit.
 
-## 8. Threatened vs non-threatened
+## 9. Threatened vs non-threatened
 
 ```{r fig-09, out.width="90%"}
 p <- fig_paths[grepl("dispersal_threatened_vs_nonthreatened", names(fig_paths))][1]
@@ -102,7 +120,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 Dispersal for IUCN threatened (VU/EN/CR) vs non-threatened species. LC (green) and CR (red) for consistency with Red List.
 
-## 9. Dispersal by CFAR quartile
+## 10. Dispersal by CFAR quartile
 
 ```{r fig-10, out.width="90%"}
 p <- fig_paths[grepl("dispersal_by_cfar_quartile", names(fig_paths))][1]
@@ -111,7 +129,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 Dispersal by CFAR (Conservation Finance for Aquatic Recovery) quartile. CFAR from shark-CFAR-journey.
 
-## 10. Dispersal vs CFAR (bivariate)
+## 11. Dispersal vs CFAR (bivariate)
 
 ```{r fig-11, out.width="90%"}
 p <- fig_paths[grepl("dispersal_vs_cfar_bivariate", names(fig_paths))][1]
@@ -120,32 +138,55 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 log(dispersal) vs CFAR by habitat. Continuous relationship for modelling.
 
-## 11. Predictor correlation matrix
+## 12. Predictor correlation matrix
 
 ```{r fig-12, out.width="90%"}
 p <- fig_paths[grepl("predictor_correlation", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
-Cross-correlation of numeric predictors (lower triangle). Screens for multicollinearity before modelling. Strong correlations suggest caution when including both in models.
+Correlation of numeric predictors (log_Length, log_dispersal, log_area, CFAR, etc.) for multicollinearity screening.
 
-## 12. Dispersal vs MaxLinearDimension (ecological)
+## 13. Dispersal metrics correlation heatmap
+
+```{r fig-disp-cor, out.width="90%"}
+p <- fig_paths[grepl("dispersal_metrics_correlation", names(fig_paths))][1]
+if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+```
+
+Correlation of dispersal kernel parameters (mean, sd, shape, scale) from gamma fits.
+
+## 14. Dispersal metrics bivariate plots
+
+```{r fig-disp-biv, out.width="90%"}
+p <- fig_paths[grepl("dispersal_biv_dispersal_mean_dispersal_sd", names(fig_paths))][1]
+if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+```
+
+Mean vs SD (sample). Additional bivariate plots (mean vs shape, mean vs scale, sd vs shape, etc.) saved to Figures/.
+
+## 15. Dispersal vs MaxLinearDimension (ecological)
 
 ```{r fig-13, out.width="90%"}
 p <- fig_paths[grepl("dispersal_vs_max_linear_dimension", names(fig_paths))][1]
+if (length(p) == 0 || !file.exists(p)) p <- fig_paths[grepl("dispersal_vs_length", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
 log(dispersal) vs log(MaxLinearDimension_cm + 1) by habitat. Ecological size metric from habitat import when available.
 
-## 13. Dispersal vs depth (ecological)
+## 16. Dispersal vs depth (ecological)
 
 ```{r fig-14, out.width="90%"}
 p <- fig_paths[grepl("dispersal_vs_depth_max", names(fig_paths))][1]
-if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
+if (length(p) > 0 && file.exists(p)) {
+  knitr::include_graphics(p)
+} else {
+  cat("*Depth plot not generated. DepthMax_m_num is parsed from DepthMax_m_text when the habitat sheet has depth data.*")
+}
 ```
 
-log(dispersal) vs log(DepthMax_m + 1). Depth range from habitat import when numeric.
+log(dispersal) vs log(DepthMax_m + 1). Depth range parsed from DepthMax_m_text (habitat import) when available.
 
 ---
 
@@ -153,7 +194,7 @@ log(dispersal) vs log(DepthMax_m + 1). Depth range from habitat import when nume
 
 K-means and hierarchical clustering on dispersal, length, area, CFAR, and ecological variables (MaxLinearDimension, depth when available). Elbow plot guides choice of k; dendrogram shows hierarchical structure; ecological profiles summarise habitat composition per cluster.
 
-## 14. Elbow plot (choose k)
+## 17. Elbow plot (choose k)
 
 ```{r fig-15, out.width="90%"}
 p <- fig_paths[grepl("cluster_elbow", names(fig_paths))][1]
@@ -162,7 +203,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 Within-cluster sum of squares vs number of clusters. Elbow indicates diminishing returns from adding more clusters.
 
-## 15. Hierarchical clustering dendrogram
+## 18. Hierarchical clustering dendrogram
 
 ```{r fig-16, out.width="90%"}
 p <- fig_paths[grepl("cluster_dendrogram", names(fig_paths))][1]
@@ -171,7 +212,7 @@ if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 
 Ward.D2 linkage on scaled numeric variables.
 
-## 16. Dispersal by cluster
+## 19. Dispersal by cluster
 
 ```{r fig-17, out.width="90%"}
 p <- fig_paths[grepl("dispersal_by_cluster", names(fig_paths))][1]
@@ -220,7 +261,7 @@ p <- fig_paths[grepl("model_m1_full_coefficients", names(fig_paths))][1]
 if (length(p) > 0 && file.exists(p)) knitr::include_graphics(p)
 ```
 
-Residuals vs fitted, Q-Q plot, actual vs predicted, and coefficient plot for the full model (log_Length + DemersPelag + primary_method + (1|family_nam)).
+Residuals vs fitted, Q-Q plot, actual vs predicted, and coefficient plot for the full model (log_Length + PrimaryHabitat + primary_method + (1|family_nam)).
 
 ## Model m2 (minimal): size + method + random effect
 

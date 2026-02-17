@@ -13,10 +13,10 @@ Five issues; one per section. Paste each block into a new GitHub issue.
 **Run order:** `02` → `02b` → `01` (optional) → `03` → `04` → `05` (or `PIrun_all.R`). Collaborators: use `Collaborator_run_all.R` with `ProcessedData/merged/merged_dispersal.csv`.
 
 **Sources:**
-- Dispersal: SharkRay-MPA (IUCNFishbaseWebDispersal, DispersalKernel_Properties)
+- Dispersal: SharkRay-MPA (DispersalKernel_Properties only)
 - CFAR: shark-CFAR-journey `CFARdata_240822.csv` via `02b_import_cfar.R`; coverage depends on external repo
-- IUCN/area: Chondrichthyan_IUCNstatus.csv (SharkRay-MPA)
-- Habitat: Google Sheet via googlesheets4 (see GOOGLE_SHEETS_SETUP.md). Optional; if absent, DemersPelag missing for all. Non-interactive: `HABITAT_USE_ARCHIVED=1` or `0`
+- IUCN/area: from habitat (GSTPRLCategory) when available; not from SharkRay-MPA
+- Habitat: Google Sheet via googlesheets4 (see GOOGLE_SHEETS_SETUP.md). Optional; if absent, PrimaryHabitat/Habitat missing for all. Non-interactive: `HABITAT_USE_ARCHIVED=1` or `0`
 
 **Merge (03):** Complete cases with CFAR only; `distinct(ScientificName)`. ~457 species; ~50 with non-missing `dispersal_mean`. Models use this subset.
 ```
@@ -33,7 +33,7 @@ Five issues; one per section. Paste each block into a new GitHub issue.
 
 **primary_method inference:** When multiple tag types are present, inferred by hierarchy: tag_type > satellite > mark_recap > passive. May misclassify mixed-method species. EDA reports consistency with `tag_type`; flag mismatches before modelling.
 
-**IUCN temporal mismatch:** Status from Chondrichthyan_IUCNstatus.csv. Dispersal estimates may come from different periods. Red List assessments change over time.
+**IUCN temporal mismatch:** Status from habitat (GSTPRLCategory) when available. Dispersal estimates may come from different periods.
 ```
 
 ---
@@ -44,9 +44,9 @@ Five issues; one per section. Paste each block into a new GitHub issue.
 
 **Body:**
 ```markdown
-**Missingness (N≈457):** dispersal_mean ~89%; LongevityWild ~89%; Length ~11%. CFAR, code, area, DemersPelag low missingness (complete-case merge for CFAR).
+**Missingness (N≈457):** dispersal_mean ~89%; LongevityWild ~89%; Length ~11%. CFAR, code, area, PrimaryHabitat, Habitat low missingness (complete-case merge for CFAR).
 
-**Model scope:** Mixed-effects models (`05_mixed_effects_model.R`) require complete cases for log_dispersal_mean, log_Length, DemersPelag, primary_method. Effective N ~50.
+**Model scope:** Mixed-effects models (`05_mixed_effects_model.R`) require complete cases for log_dispersal_mean, log_Length, PrimaryHabitat, primary_method. Effective N ~50.
 
 **Singular fits:** Scripts fall back to `lm()` when family random effects are singular.
 ```
@@ -72,7 +72,7 @@ Five issues; one per section. Paste each block into a new GitHub issue.
 
 **Body:**
 ```markdown
-- **Habitat source:** Clarify whether Google Sheet is canonical vs IUCN/FishBase; document mapping to DemersPelag.
-- **Dispersal definition:** DispersalKernel vs IUCNFishbaseWebDispersal may differ; confirm what `dispersal_mean` represents in each.
+- **Habitat source:** Clarify whether Google Sheet is canonical vs IUCN/FishBase; document mapping to PrimaryHabitat/Habitat.
+- **Dispersal definition:** DispersalKernel fitted mean; confirm what `dispersal_mean` represents.
 - **CFAR updates:** Plan for updating when shark-CFAR-journey releases new versions.
 ```

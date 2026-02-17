@@ -50,7 +50,7 @@ run("cleanup_figures.R")
 # Render report (ensure Report.html is updated)
 if (requireNamespace("rmarkdown", quietly = TRUE)) {
   message("\n>>> Rendering report ...")
-  rmarkdown::render("reports/Report.Rmd", quiet = TRUE)
+  rmarkdown::render("reports/Report.Rmd", output_dir = "reports", quiet = TRUE)
   message("    Report saved to reports/Report.html")
 } else {
   message("\n(Install rmarkdown to auto-render report: install.packages('rmarkdown')")

@@ -21,6 +21,7 @@ Report.html
 reports/Report.html
 RawData/*.csv
 RawData/**/*.csv
+!RawData/dispersal_to_cfar_synonyms.csv
 ProcessedData/merged/*.csv
 ProcessedData/analytical/*.csv
 ProcessedData/*.csv
@@ -40,3 +41,4 @@ Thumbs.db
 # Outputs
 *.log
 *.tmp
+RawData/sheet_column_names.txt

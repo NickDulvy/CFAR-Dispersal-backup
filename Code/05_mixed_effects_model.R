@@ -16,29 +16,27 @@
 # FIXED EFFECTS (include based on EDA & hypotheses):
 #
 #   1. log(Length)      -- STRONG: larger species disperse farther (EDC exploratory model)
-#   2. DemersPelag     -- habitat type; pelagic-oceanic typically higher dispersal
+#   2. PrimaryHabitat  -- habitat type from habitat sheet; pelagic-oceanic typically higher dispersal
 #   3. primary_method  -- CRITICAL: tag method affects estimates (passive/satellite < mark_recap)
-#                         Include to control methodological confounding
+#                         ALWAYS random effect: (1 | primary_method); never fixed
 #   4. CFAR            -- conservation/risk index from shark-CFAR-journey
 #   5. code (IUCN)     -- optional; threatened vs not
 #   6. area            -- optional; range size; log-transform if used
 #
 # RANDOM EFFECTS:
 #
-#   - (1 | family_nam)  -- species within family; accounts for taxonomic non-independence
-#   - (1 | order_name) -- often singular with ~9 orders; try family first
-#   - Crossed (1|family) + (1|method) rarely needed
+#   - (1 | primary_method) -- tag method as random; controls methodological confounding
 #
 # RECOMMENDED BASE MODEL:
 #
-#   log_dispersal ~ log(Length) + DemersPelag + primary_method + (1 | family_nam)
+#   log_dispersal ~ log(Length) + PrimaryHabitat + (1 | primary_method)
 #
 # ALTERNATIVES:
 #
-#   - Minimal:  log_dispersal ~ log(Length) + primary_method + (1 | family_nam)
+#   - Minimal:  log_dispersal ~ log(Length) + (1 | primary_method)
 #   - + CFAR:   add scale(CFAR) — all analysis species have CFAR (complete-case merge)
 #   - Full:     add code (threatened indicator) if desired
-#   - If singular: drop random effect → lm() for inference on fixed effects
+#   - If singular: drop random effect → lm() for inference on fixed effects (no method term)
 #
 # DIAGNOSTICS:
 #
@@ -60,61 +58,83 @@ fig_path <- function(num, name) file.path("Figures", sprintf("%02d_%s_%s.png", n
 
 # Use analytic dataset (has primary_method, deduped)
 dat <- read_csv("ProcessedData/analytical/analytic_dataset.csv", show_col_types = FALSE) %>%
-  filter(has_dispersal, !is.na(log_dispersal_mean), !is.na(log_Length),
-         !is.na(DemersPelag), !is.na(primary_method))
+  filter(has_dispersal, !is.na(log_dispersal_mean), !is.na(primary_method))
+# Full models require Length, PrimaryHabitat; use method-only when absent
+use_full <- nrow(dat) >= 15 && sum(!is.na(dat$log_Length)) >= 10 &&
+  sum(!is.na(dat$PrimaryHabitat)) >= 5
+if (!use_full) message("Length/PrimaryHabitat sparse; fitting method-only models (n=", nrow(dat), ")")
 
-# ---- Model 1: Full (ecology + method + random) ----
-m1 <- lmer(log_dispersal_mean ~ log_Length + DemersPelag + primary_method +
-             (1 | family_nam),
-           data = dat, REML = TRUE)
-if (inherits(m1, "lmerMod") && isSingular(m1)) {
-  message("Model 1 singular; fitting fixed-effects only")
-  m1 <- lm(log_dispersal_mean ~ log_Length + DemersPelag + primary_method, data = dat)
+# ---- Model 1: Full (ecology + random method + random family) or method-only fallback ----
+if (use_full) {
+  m1 <- lmer(log_dispersal_mean ~ log_Length + PrimaryHabitat +
+    (1 | primary_method), data = dat, REML = TRUE)
+  if (inherits(m1, "lmerMod") && isSingular(m1)) {
+    message("Model 1 singular; fitting fixed-effects only (no method)")
+    m1 <- lm(log_dispersal_mean ~ log_Length + PrimaryHabitat, data = dat)
+  }
+} else {
+  m1 <- lmer(log_dispersal_mean ~ 1 + (1 | primary_method), data = dat, REML = TRUE)
+  if (inherits(m1, "lmerMod") && isSingular(m1)) {
+    m1 <- lm(log_dispersal_mean ~ 1, data = dat)
+  }
 }
 
-# ---- Model 2: Minimal (size + method + random) ----
-m2 <- lmer(log_dispersal_mean ~ log_Length + primary_method + (1 | family_nam),
-           data = dat, REML = TRUE)
-if (inherits(m2, "lmerMod") && isSingular(m2)) {
-  m2 <- lm(log_dispersal_mean ~ log_Length + primary_method, data = dat)
+# ---- Model 2: Minimal (size + random method + random family) or method-only ----
+if (use_full) {
+  m2 <- lmer(log_dispersal_mean ~ log_Length + (1 | primary_method),
+    data = dat, REML = TRUE
+  )
+  if (inherits(m2, "lmerMod") && isSingular(m2)) {
+    m2 <- lm(log_dispersal_mean ~ log_Length, data = dat)
+  }
+} else {
+  m2 <- lmer(log_dispersal_mean ~ 1 + (1 | primary_method), data = dat, REML = TRUE)
+  if (inherits(m2, "lmerMod") && isSingular(m2)) {
+    m2 <- lm(log_dispersal_mean ~ 1, data = dat)
+  }
 }
 
 # ---- Model 3: Full + CFAR (when sufficient CFAR data) ----
 dat_cfar <- dat %>% filter(!is.na(CFAR))
+fit_m3 <- FALSE
 if (nrow(dat_cfar) >= 30) {
-  m3 <- lmer(log_dispersal_mean ~ log_Length + DemersPelag + primary_method +
-               scale(CFAR) + (1 | family_nam),
-             data = dat_cfar, REML = TRUE)
-  if (inherits(m3, "lmerMod") && isSingular(m3)) {
-    m3 <- lm(log_dispersal_mean ~ log_Length + DemersPelag + primary_method +
-               scale(CFAR), data = dat_cfar)
+  if (use_full) {
+    m3 <- lmer(log_dispersal_mean ~ log_Length + PrimaryHabitat + scale(CFAR) +
+      (1 | primary_method), data = dat_cfar, REML = TRUE)
+    if (inherits(m3, "lmerMod") && isSingular(m3)) {
+      m3 <- lm(log_dispersal_mean ~ log_Length + PrimaryHabitat + scale(CFAR), data = dat_cfar)
+    }
+    fit_m3 <- TRUE
+  } else {
+    m3 <- lmer(log_dispersal_mean ~ scale(CFAR) + (1 | primary_method), data = dat_cfar, REML = TRUE)
+    if (inherits(m3, "lmerMod") && isSingular(m3)) {
+      m3 <- lm(log_dispersal_mean ~ scale(CFAR), data = dat_cfar)
+    }
+    fit_m3 <- TRUE
   }
-  fit_m3 <- TRUE
-} else {
-  fit_m3 <- FALSE
 }
 
 # ---- Model 4: Full + habitat vars (BodySizeClass or MaxLinearDimension when available) ----
 fit_m4 <- FALSE
-if ("BodySizeClass" %in% names(dat)) {
+if (use_full && "BodySizeClass" %in% names(dat)) {
   dat_bs <- dat %>% filter(!is.na(BodySizeClass))
   n_levels <- n_distinct(na.omit(dat_bs$BodySizeClass))
   if (nrow(dat_bs) >= 30 && n_levels >= 2 && n_levels <= 6) {
-    m4 <- lmer(log_dispersal_mean ~ log_Length + DemersPelag + BodySizeClass + primary_method +
-                 (1 | family_nam), data = dat_bs, REML = TRUE)
+    m4 <- lmer(log_dispersal_mean ~ log_Length + PrimaryHabitat + BodySizeClass +
+      (1 | primary_method), data = dat_bs, REML = TRUE)
     if (inherits(m4, "lmerMod") && isSingular(m4)) {
-      m4 <- lm(log_dispersal_mean ~ log_Length + DemersPelag + BodySizeClass + primary_method, data = dat_bs)
+      m4 <- lm(log_dispersal_mean ~ log_Length + PrimaryHabitat + BodySizeClass, data = dat_bs)
     }
     fit_m4 <- TRUE
   }
-} else if ("MaxLinearDimension_cm" %in% names(dat)) {
+} else if (use_full && "MaxLinearDimension_cm" %in% names(dat)) {
   dat_mld <- dat %>% filter(!is.na(MaxLinearDimension_cm), MaxLinearDimension_cm > 0)
   if (nrow(dat_mld) >= 30) {
     dat_mld <- dat_mld %>% mutate(log_MaxLinearDim = log(MaxLinearDimension_cm))
-    m4 <- lmer(log_dispersal_mean ~ log_MaxLinearDim + DemersPelag + primary_method +
-                 (1 | family_nam), data = dat_mld, REML = TRUE)
+    m4 <- lmer(log_dispersal_mean ~ log_MaxLinearDim + PrimaryHabitat +
+      (1 | primary_method), data = dat_mld, REML = TRUE)
     if (inherits(m4, "lmerMod") && isSingular(m4)) {
-      m4 <- lm(log_dispersal_mean ~ log_MaxLinearDim + DemersPelag + primary_method, data = dat_mld)
+      m4 <- lm(log_dispersal_mean ~ log_MaxLinearDim + PrimaryHabitat, data = dat_mld)
     }
     fit_m4 <- TRUE
   }
@@ -125,29 +145,45 @@ plot_model <- function(m, model_name, fig_num) {
   fitted_val <- if (inherits(m, "lmerMod")) fitted(m) else predict(m)
   resid_val <- if (inherits(m, "lmerMod")) residuals(m) else resid(m)
   dat_plot <- tibble(fitted = fitted_val, residual = resid_val)
-  
+
   p1 <- ggplot(dat_plot, aes(fitted, residual)) +
-    geom_point(alpha = 0.7) + geom_hline(yintercept = 0, linetype = 2) +
+    geom_point(alpha = 0.7) +
+    geom_hline(yintercept = 0, linetype = 2) +
     geom_smooth(se = TRUE, linewidth = 0.5) +
-    theme_minimal() + labs(title = paste(model_name, "- Residuals vs Fitted"),
-                           x = "Fitted values", y = "Residuals")
+    theme_minimal() +
+    labs(
+      title = paste(model_name, "- Residuals vs Fitted"),
+      x = "Fitted values", y = "Residuals"
+    )
   ggsave(fig_path(fig_num, paste0("model_", model_name, "_resid_vs_fitted")),
-         p1, width = 8, height = 5, dpi = 150)
+    p1,
+    width = 8, height = 5, dpi = 150
+  )
 
   p2 <- ggplot(dat_plot, aes(sample = residual)) +
-    stat_qq() + stat_qq_line() + theme_minimal() +
+    stat_qq() +
+    stat_qq_line() +
+    theme_minimal() +
     labs(title = paste(model_name, "- Q-Q Plot"), x = "Theoretical", y = "Sample")
   ggsave(fig_path(fig_num + 1, paste0("model_", model_name, "_qq")),
-         p2, width = 8, height = 5, dpi = 150)
+    p2,
+    width = 8, height = 5, dpi = 150
+  )
 
   # Actual vs predicted
   y <- if (inherits(m, "lmerMod")) lme4::getME(m, "y") else model.response(model.frame(m))
   p3 <- ggplot(tibble(actual = y, predicted = fitted_val), aes(actual, predicted)) +
-    geom_point(alpha = 0.7) + geom_abline(slope = 1, intercept = 0, linetype = 2) +
-    theme_minimal() + labs(title = paste(model_name, "- Actual vs Predicted"),
-                           x = "Actual log(dispersal+1)", y = "Predicted")
+    geom_point(alpha = 0.7) +
+    geom_abline(slope = 1, intercept = 0, linetype = 2) +
+    theme_minimal() +
+    labs(
+      title = paste(model_name, "- Actual vs Predicted"),
+      x = "Actual log(dispersal+1)", y = "Predicted"
+    )
   ggsave(fig_path(fig_num + 2, paste0("model_", model_name, "_actual_vs_pred")),
-         p3, width = 8, height = 5, dpi = 150)
+    p3,
+    width = 8, height = 5, dpi = 150
+  )
 }
 
 # ---- Coefficient (forest) plot ----
@@ -163,12 +199,19 @@ coef_plot <- function(m, model_name, fig_num) {
   }
   p <- ggplot(td, aes(x = estimate, y = reorder(term, estimate))) +
     geom_vline(xintercept = 0, linetype = 2) +
-    geom_pointrange(aes(xmin = estimate - 1.96 * std.error,
-                        xmax = estimate + 1.96 * std.error)) +
-    theme_minimal() + labs(title = paste(model_name, "- Coefficient plot"),
-                           x = "Estimate (95% CI)", y = "")
+    geom_pointrange(aes(
+      xmin = estimate - 1.96 * std.error,
+      xmax = estimate + 1.96 * std.error
+    )) +
+    theme_minimal() +
+    labs(
+      title = paste(model_name, "- Coefficient plot"),
+      x = "Estimate (95% CI)", y = ""
+    )
   ggsave(fig_path(fig_num, paste0("model_", model_name, "_coefficients")),
-         p, width = 8, height = 5, dpi = 150)
+    p,
+    width = 8, height = 5, dpi = 150
+  )
 }
 
 # ---- Generate plots ----
@@ -216,8 +259,8 @@ write_csv(fits, "ProcessedData/analytical/model_fits_summary.csv")
 
 # Report-ready table: model comparison for printing
 model_descriptions <- c(
-  m1_full = "log_Length + DemersPelag + primary_method + (1|family)",
-  m2_minimal = "log_Length + primary_method + (1|family)",
+  m1_full = "log_Length + PrimaryHabitat + (1|primary_method)",
+  m2_minimal = "log_Length + (1|primary_method)",
   m3_cfar = "m1 + scale(CFAR)",
   m4_habitat = "m1 + BodySizeClass or log(MaxLinearDimension_cm)"
 )
@@ -262,7 +305,9 @@ writeLines(summ_lines, "ProcessedData/analytical/model_summaries.txt")
 if (requireNamespace("performance", quietly = TRUE)) {
   vif_one <- function(m, model_name) {
     v <- try(performance::check_collinearity(m), silent = TRUE)
-    if (inherits(v, "try-error") || is.null(v)) return(NULL)
+    if (inherits(v, "try-error") || is.null(v)) {
+      return(NULL)
+    }
     vdf <- as.data.frame(v)
     vdf$model <- model_name
     vdf
@@ -281,7 +326,8 @@ if (requireNamespace("performance", quietly = TRUE)) {
       geom_col(position = "dodge") +
       geom_hline(yintercept = 5, linetype = 2, colour = "grey40") +
       geom_hline(yintercept = 10, linetype = 2, colour = "darkred") +
-      coord_flip() + theme_minimal() +
+      coord_flip() +
+      theme_minimal() +
       labs(title = "VIF by predictor and model", x = "", fill = "Model") +
       theme(legend.position = "bottom")
     vif_fig <- 22 + 4 * (fit_m4)
@@ -292,7 +338,9 @@ if (requireNamespace("performance", quietly = TRUE)) {
   message("Install 'performance' for VIF checks: install.packages('performance')")
 }
 
-saveRDS(list(m1 = m1, m2 = m2, m3 = if (fit_m3) m3 else NULL, m4 = if (fit_m4) m4 else NULL),
-        "ProcessedData/analytical/model_fits.rds")
+saveRDS(
+  list(m1 = m1, m2 = m2, m3 = if (fit_m3) m3 else NULL, m4 = if (fit_m4) m4 else NULL),
+  "ProcessedData/analytical/model_fits.rds"
+)
 message("Models saved. Figures: 10-26 (residuals, Q-Q, actual vs pred, coefficients, VIF).")
 message("Fits: model_fits_summary.csv, model_comparison_aic.csv, model_coefficients_all.csv, model_summaries.txt")

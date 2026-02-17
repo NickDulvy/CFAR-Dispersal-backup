@@ -23,12 +23,15 @@ dir.create(out_dir, showWarnings = FALSE)
 # Columns to keep for downstream (03 merge). Set to NULL to keep all columns.
 # Must include a join column. 03 merges on ScientificName, species, or binomial.
 # If sheet uses GenusSpaceSpecies, it is copied to ScientificName when selected.
-HABITAT_COLUMNS <- c("GenusSpaceSpecies", "PrimaryHabitat", "Habitat", "DepthMin_m_num", "DepthMax_m_num",
-  "Endemic_lessthan149246", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1")
+HABITAT_COLUMNS <- c(
+  "ValidSpeciesForAnalysis", "Subclass", "Order", "Family", "Genus", "GenusSpaceSpecies",
+  "GSTPRLCategory", "GSTPRLCriteria", "PrimaryHabitat", "Habitat", "DepthMin_m_text", "DepthMax_m_text", "area_sqkm",
+  "Endemic_lessthan149246", "MaxLinearDimension_cm", "BodySizeClass", "EcomorphotypeLevel1"
+)
 
 # ---- Check for archived habitat files ----
 archived <- list.files(out_dir, pattern = "^habitat_sheet.*\\.csv$", full.names = TRUE)
-archived <- archived[order(file.info(archived)$mtime, decreasing = TRUE)]  # newest first
+archived <- archived[order(file.info(archived)$mtime, decreasing = TRUE)] # newest first
 
 # ---- Ask user: archived or re-import? ----
 use_archived <- Sys.getenv("HABITAT_USE_ARCHIVED", "")
@@ -50,16 +53,19 @@ if (nzchar(use_archived)) {
 limit_habitat_cols <- function(df) {
   if (Sys.getenv("HABITAT_SHOW_STRUCTURE", "") %in% c("1", "true", "TRUE")) {
     message("\n--- Habitat data structure ---")
-    message("Columns: ", paste(names(df), collapse = ", "))
-    print(dplyr::glimpse(df))
-    message("\nFirst 5 rows:")
-    print(head(df, 5))
+    message("str():")
+    str(df)
+    message("\nhead():")
+    print(head(df))
     message("---\n")
   }
   if (!is.null(HABITAT_COLUMNS) && length(HABITAT_COLUMNS) > 0) {
     avail <- intersect(HABITAT_COLUMNS, names(df))
     missing <- setdiff(HABITAT_COLUMNS, names(df))
-    if (length(missing) > 0) message("Columns not in sheet (skipped): ", paste(missing, collapse = ", "))
+    if (length(missing) > 0) {
+      message("Columns not in source (skipped): ", paste(missing, collapse = ", "))
+      message("  → Re-import from Google (option 2) to get full sheet with all HABITAT_COLUMNS.")
+    }
     if (length(avail) == 0) {
       message("No requested columns found; keeping all columns.")
       return(df)
@@ -68,7 +74,14 @@ limit_habitat_cols <- function(df) {
     if ("GenusSpaceSpecies" %in% names(df) && !"ScientificName" %in% names(df)) {
       df <- df %>% mutate(ScientificName = GenusSpaceSpecies)
     }
-    message("Limiting to ", ncol(df), " columns: ", paste(names(df), collapse = ", "))
+    message("Keeping ", ncol(df), " of ", length(HABITAT_COLUMNS), " requested: ", paste(names(df), collapse = ", "))
+    # Explicit check: which HABITAT_COLUMNS were imported vs missing
+    imported <- intersect(HABITAT_COLUMNS, names(df))
+    not_imported <- setdiff(HABITAT_COLUMNS, names(df))
+    message("HABITAT_COLUMNS check: ", length(imported), "/", length(HABITAT_COLUMNS), " imported")
+    if (length(not_imported) > 0) {
+      message("  NOT imported (missing from source): ", paste(not_imported, collapse = ", "))
+    }
   }
   df
 }
@@ -84,6 +97,14 @@ if (use_archived && length(archived) > 0) {
     message("Using existing habitat_sheet.csv")
   }
   habitat_df <- read_csv(dest_file, show_col_types = FALSE)
+  if ("MaxLinearDimension_cm" %in% names(habitat_df)) {
+    habitat_df <- habitat_df %>% mutate(MaxLinearDimension_cm = as.numeric(as.character(MaxLinearDimension_cm)))
+  }
+  # Coerce formula-derived columns when reading from CSV (archived)
+  if ("area_sqkm" %in% names(habitat_df)) {
+    habitat_df <- habitat_df %>% mutate(area_sqkm = suppressWarnings(as.numeric(as.character(area_sqkm))))
+  }
+  habitat_df <- habitat_df %>% mutate(across(any_of(c("DepthMin_m_text", "DepthMax_m_text")), as.character))
   message(nrow(habitat_df), " rows, ", ncol(habitat_df), " cols (before limiting)")
   habitat_df <- limit_habitat_cols(habitat_df)
   write_csv(habitat_df, dest_file)
@@ -109,6 +130,34 @@ if (use_archived && length(archived) > 0) {
   message("Reading habitat sheet via Google Sheets API...")
   habitat_df <- read_sheet(SPREADSHEET_ID, sheet = SHEET)
   message(nrow(habitat_df), " rows, ", ncol(habitat_df), " cols (raw)")
+  if ("MaxLinearDimension_cm" %in% names(habitat_df)) {
+    habitat_df <- habitat_df %>% mutate(MaxLinearDimension_cm = as.numeric(as.character(MaxLinearDimension_cm)))
+  }
+  # VLOOKUP/formula columns come as list (one value per cell); flatten to proper type
+  flatten_list_col <- function(x, to = c("numeric", "character")) {
+    to <- match.arg(to)
+    purrr::map(x, function(.x) {
+      if (length(.x) > 0 && !is.na(.x[[1]])) {
+        if (to == "numeric") as.numeric(.x[[1]]) else as.character(.x[[1]])
+      } else {
+        if (to == "numeric") NA_real_ else NA_character_
+      }
+    }) %>% unlist()
+  }
+  formula_cols_numeric <- c("area_sqkm")
+  formula_cols_char <- c("DepthMin_m_text", "DepthMax_m_text")
+  for (col in formula_cols_numeric) {
+    if (col %in% names(habitat_df) && is.list(habitat_df[[col]])) {
+      habitat_df[[col]] <- flatten_list_col(habitat_df[[col]], "numeric")
+      message("Flattened ", col, " (formula column) to numeric")
+    }
+  }
+  for (col in formula_cols_char) {
+    if (col %in% names(habitat_df) && is.list(habitat_df[[col]])) {
+      habitat_df[[col]] <- flatten_list_col(habitat_df[[col]], "character")
+      message("Flattened ", col, " (formula column) to character")
+    }
+  }
 
   # Show structure and limit columns
   habitat_df <- limit_habitat_cols(habitat_df)

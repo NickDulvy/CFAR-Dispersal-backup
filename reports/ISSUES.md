@@ -10,10 +10,10 @@
 Habitat data comes from a Google Sheet, not the IUCN API. The script `01_import_habitat.R` uses googlesheets4 to read the sheet and write `RawData/habitat_sheet.csv`. Access requires a service account JSON key and the sheet shared with that account (see GOOGLE_SHEETS_SETUP.md). On run, the script prompts: use an archived file (`habitat_sheet_YYYYMMDD_HHMMSS.csv`) or re-import from Google. For non-interactive runs: `HABITAT_USE_ARCHIVED=1` uses the most recent archive; `0` forces a new import.
 
 **1.2 Merge: CFAR complete cases only**  
-The merge (`03_merge_data.R`) keeps only species with non-missing CFAR, leading to ~457 species. One row per species via `distinct(ScientificName)`. Habitat is optional; if `habitat_sheet.csv` is absent, the merge still runs (demersal/pelagic etc. will be missing for all).
+The merge (`03_merge_data.R`) keeps only species with non-missing CFAR, leading to ~457 species. One row per species via `distinct(ScientificName)`. Habitat is optional; if `habitat_sheet.csv` is absent, the merge still runs (PrimaryHabitat, Habitat etc. will be missing for all).
 
 **1.3 Dispersal coverage**  
-Of the merged species, only ~50 have non-missing `dispersal_mean` (from DispersalKernel_Properties or IUCNFishbaseWebDispersal). The remainder lack fitted dispersal estimates. Mixed-effects models use this subset and require complete cases for Length, DemersPelag, and primary_method.
+Of the merged species, only those in DispersalKernel_Properties have non-missing `dispersal_mean`. Mixed-effects models use this subset; when Length/PrimaryHabitat are absent, method-only models are fitted.
 
 **1.4 CFAR source**  
 CFAR is imported from `shark-CFAR-journey/Data/Data_Raw/CFARdata_240822.csv` via `02b_import_cfar.R`. Coverage and values depend on that external repo; temporal alignment with dispersal/IUCN data is not guaranteed.
@@ -29,17 +29,17 @@ Species studied with satellite vs. mark-recapture vs. passive tags may differ in
 When multiple tag types are present, `primary_method` is inferred by hierarchy (tag_type > satellite > mark_recap > passive). Species with more than one method may be misclassified. The EDA reports consistency between `tag_type` and inferred method; flag any mismatches before modelling.
 
 **2.3 IUCN and temporal mismatch**  
-IUCN status (`code`) is from Chondrichthyan_IUCNstatus.csv (SharkRay-MPA). Dispersal estimates may come from different time periods. Red List assessments change over time; mismatches between status and dispersal context are possible.
+IUCN status (`code`) is from habitat (GSTPRLCategory) when available. Dispersal estimates may come from different time periods.
 
 ---
 
 ## 3. Missingness and model scope
 
 **3.1 High missingness**  
-Among merged species (N≈457): `dispersal_mean` ~89% missing; `LongevityWild` ~89% missing; `Length` ~11% missing. DemersPelag, area, code, and CFAR have low missingness in the merged dataset. Multivariable models drop incomplete rows; effective sample size is substantially smaller than 457.
+Among merged species (N≈457): `dispersal_mean` ~89% missing; `LongevityWild` ~89% missing; `Length` ~11% missing. PrimaryHabitat, Habitat, area, code, and CFAR have low missingness in the merged dataset. Multivariable models drop incomplete rows; effective sample size is substantially smaller than 457.
 
 **3.2 Model sample size**  
-Mixed-effects models (05) use species with non-missing `log_dispersal_mean`, `log_Length`, DemersPelag, and `primary_method`. With ~50 species with dispersal, model stability and singular random-effect fits should be checked; the scripts fall back to `lm()` when family random effects are singular.
+Mixed-effects models (05) use species with non-missing `log_dispersal_mean`, `log_Length`, PrimaryHabitat, and `primary_method`. With ~50 species with dispersal, model stability and singular random-effect fits should be checked; the scripts fall back to `lm()` when family random effects are singular.
 
 ---
 
@@ -55,6 +55,6 @@ IUCN threat categories in plots use the official Red List hex colours (see `iucn
 
 ## 5. Open questions
 
-- **Habitat source:** Clarify whether the Google Sheet is the canonical habitat source vs. IUCN/FishBase; document any transformations or mapping to DemersPelag.
-- **Dispersal definition:** DispersalKernel vs. IUCNFishbaseWebDispersal may use different definitions; confirm what `dispersal_mean` represents in each source.
+- **Habitat source:** Clarify whether the Google Sheet is the canonical habitat source vs. IUCN/FishBase; document any transformations or mapping to PrimaryHabitat/Habitat categories.
+- **Dispersal definition:** DispersalKernel fitted mean; confirm what `dispersal_mean` represents.
 - **CFAR updates:** Plan for updating CFAR when new versions of shark-CFAR-journey are released.
