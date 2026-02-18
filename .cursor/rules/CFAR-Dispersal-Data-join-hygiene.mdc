@@ -1,0 +1,7 @@
+---
+alwaysApply: true
+---
+
+•	Before any join, state join keys explicitly and check key uniqueness on both sides.
+	•	After join, report row counts pre/post and number of unmatched keys.
+	•	Do not silently drop rows; if filtering reduces data, report how many rows and why.

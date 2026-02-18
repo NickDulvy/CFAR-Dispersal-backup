@@ -1,0 +1,6 @@
+---
+alwaysApply: true
+---
+
+•	For every major processing step, add lightweight QA: missingness summary, duplicates on IDs, basic range checks.
+	•	If assumptions are required (units, transforms, factor levels), document them in code comments near the transform.

@@ -1,0 +1,5 @@
+---
+alwaysApply: true
+---
+
+Use R by default in this repo. Treat Data/RawData/ as read-only. Write derived outputs to Data/ProcessedData/ and figures (PNG) to Figures/. Use here::here() paths.

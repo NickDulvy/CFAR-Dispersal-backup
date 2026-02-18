@@ -1,0 +1,7 @@
+---
+alwaysApply: true
+---
+
+Default to R for data analysis/statistics unless I explicitly request another language.
+Prefer R scripts (.R) over notebooks for analysis logic; use Rmd/html only for report rendering.
+Provide code in complete, runnable chunks with minimal assumptions.

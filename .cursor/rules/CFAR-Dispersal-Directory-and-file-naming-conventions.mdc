@@ -1,0 +1,7 @@
+---
+alwaysApply: true
+---
+
+•	Use snake_case for filenames, objects, and functions.
+	•	Use deterministic output names: <analysis_tag>_<artifact_slug>.(png|csv).
+	•	Do not create ad-hoc folders; use R/, Data/ProcessedData/, Figures/, and Data/ProcessedData/analytical/ and put reports in reports/

@@ -1,0 +1,7 @@
+---
+alwaysApply: true
+---
+
+•	Assume work must be reproducible end-to-end (fresh session) and runnable from the repo root.
+	•	Use here::here() for paths; never use absolute paths.
+	•	When adding outputs, specify exact filenames and where they are written, with date/time stamp

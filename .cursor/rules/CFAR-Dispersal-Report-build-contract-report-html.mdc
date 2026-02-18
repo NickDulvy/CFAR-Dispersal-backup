@@ -1,0 +1,8 @@
+---
+alwaysApply: true
+---
+
+•	The analysis must compile to a single report.html.
+	•	Maintain a single report entrypoint (e.g., report.html or analysis.html) and a build script (e.g., R/build_report.R).
+	•	Report builds must run from a clean R session without manual steps.
+	•	Scripts in R/ should be source-able by the report; avoid hidden state.

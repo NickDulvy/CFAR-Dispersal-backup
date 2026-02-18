@@ -1,0 +1,7 @@
+---
+alwaysApply: true
+---
+
+•	Save plots with ggsave() to Figures/ as PNG.
+	•	Always set width, height, units, and dpi (default dpi = 300 unless otherwise specified).
+	•	Never rely on the plot viewer as the only output; if a plot matters, save it.

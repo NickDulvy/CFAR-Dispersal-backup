@@ -1,0 +1,7 @@
+---
+alwaysApply: true
+---
+
+•	Save figures as PNG by default (specify width/height/dpi).
+	•	Prefer writing tables as CSV (or xlsx only if explicitly requested).
+	•	Avoid interactive plotting as the primary output.
